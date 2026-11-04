@@ -9,6 +9,7 @@ import { composeLotteryNumber } from './lotteryResults.js';
 import { purchaseOffer, validStickerQuantity } from './stickers.js';
 import { selectNumbers } from './selectionHolds.js';
 import { createEmailWorker, enqueuePaymentEmail, emailConfigured, paymentEmail } from './paymentEmails.js';
+import { sendMetaPurchase } from './metaConversions.js';
 import { randomBytes } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -852,6 +853,7 @@ app.post<{ Params: { id: string } }>('/api/admin/reservations/:id/confirm', asyn
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     broadcast('reservations');
     emailWorker.kick();
+    void sendMetaPurchase(db, request.params.id, message => app.log.warn(message)).catch(() => app.log.warn('Meta CAPI Purchase failed'));
     return { confirmed };
   } catch (error) {
     if (error instanceof Error && error.message === 'RESERVATION_NOT_ACTIVE') return reply.code(409).send({ error: 'La reserva debe tener un comprobante pendiente de revisión.' });

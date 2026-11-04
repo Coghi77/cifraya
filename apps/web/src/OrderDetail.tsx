@@ -1,5 +1,6 @@
 import Confirmation from './Confirmation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { trackPurchase } from './metaPixel';
 
 type Order = {
   stickerCount: number | null; numbersPerSticker: number | null; paymentMethod?:string; orderNumber: number; buyerName: string; status: string; totalCrc: number;
@@ -30,7 +31,7 @@ export default function OrderDetail({ renderProof }: { renderProof: (token: stri
         const response = await fetch('/api/reservations/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }), signal: controller.signal });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'No se pudo consultar el pedido.');
-        if (!controller.signal.aborted) { setOrder(data); setError(''); }
+        if (!controller.signal.aborted) { setOrder(data); setError(''); trackPurchase({ ...data, campaignTitle: data.campaign?.title }); }
       } catch (cause) { if (!controller.signal.aborted) setError((cause as Error).message); }
       finally { loading = false; }
     };

@@ -14,6 +14,7 @@ import BrandSelect, { numberCountOptions } from './BrandSelect';
 import ManualNumbers from './ManualNumbers';
 const OrderDetail = lazy(() => import('./OrderDetail'));
 import { startRealtime } from './realtime';
+import { trackInitiateCheckout, trackPurchase, trackViewContent } from './metaPixel';
 import PrizeEditor from './PrizeEditor';
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, ChevronLeft, Clock3, Copy, LockKeyhole, Plus, Search, ShieldCheck, Sparkles, Ticket, Trophy, X } from 'lucide-react';
@@ -59,6 +60,7 @@ type LookupResult = {
   expiresAt: string;
   values: number[];
   campaign: { title: string; numberWidth: number; priceCrc: number };
+  orderNumber?: number; paymentMethod?: string; confirmedAt?: string | null;
   baseValues: number[];
   includesInverted: boolean;
 };
@@ -285,7 +287,7 @@ export default function App() {
     if (packageQuantity) setHomePackageLoading(packageQuantity);
     try {
       const result = await api<Raffle>('/api/campaigns/' + encodeURIComponent(slug));
-      setRaffle(result); setView('raffle');
+      setRaffle(result); setView('raffle'); trackViewContent(result);
       if (navigate) window.history.pushState({}, '', '/rifa/' + encodeURIComponent(slug));
       window.scrollTo(0, 0);
       if (packageQuantity) await generateNumbers(packageQuantity, result);
@@ -409,6 +411,7 @@ export default function App() {
 
   async function refreshReservation(token: string) {
     const updated = await api<LookupResult>('/api/reservations/lookup', { method: 'POST', body: JSON.stringify({ token }) });
+    trackPurchase({ ...updated, campaignTitle: updated.campaign.title });
     setLookupResult(current => current && lookupCode.trim() === token ? updated : current);
     setReservation(current => current?.token === token ? { ...current, status: updated.status, proofCount: updated.proofCount, reviewNote: updated.reviewNote } : current);
   }
@@ -449,7 +452,7 @@ export default function App() {
       const result = await api<LookupResult>('/api/reservations/lookup', {
         method: 'POST', body: JSON.stringify({ token: lookupCode.trim() }),
       });
-      setLookupResult(result);
+      setLookupResult(result); trackPurchase({ ...result, campaignTitle: result.campaign.title });
     } catch (cause) { setError((cause as Error).message); }
     finally { setBusy(false); }
   }
@@ -648,7 +651,7 @@ export default function App() {
               <a className="reservation-action secondary" href={`/pedido#${reservation.token}`}>Ver mi pedido <ArrowRight size={16}/></a>
               <button className="reservation-action secondary" onClick={() => { setLookupCode(reservation.token); goPublic('lookup'); }}>Buscar mis boletos <ArrowRight size={16}/></button>
             </div>
-          </div> : <div className="selection-footer"><div className="selection-summary"><span>{selected.length ? raffle.numbersPerSticker ? `${selected.length / raffle.numbersPerSticker} boletos · ${selected.length * (includeInverted ? 2 : 1)} números` : `${selected.length * (includeInverted ? 2 : 1)} números` : 'Elegí tu compra'}</span><strong>{selectedOffer(raffle, selected.length) && proposalReady ? money(selectedOffer(raffle, selected.length)!.priceCrc * (includeInverted ? 2 : 1)) : '—'}</strong></div><button className="button primary full" disabled={!proposalReady || busy || (includeInverted && !availableInverted)} onClick={() => setShowCheckout(true)}>Continuar con mi compra <ArrowRight size={17}/></button><p className="phase-note">El pago debe ser verificado por administración para confirmar tus boletos.</p></div>}
+          </div> : <div className="selection-footer"><div className="selection-summary"><span>{selected.length ? raffle.numbersPerSticker ? `${selected.length / raffle.numbersPerSticker} boletos · ${selected.length * (includeInverted ? 2 : 1)} números` : `${selected.length * (includeInverted ? 2 : 1)} números` : 'Elegí tu compra'}</span><strong>{selectedOffer(raffle, selected.length) && proposalReady ? money(selectedOffer(raffle, selected.length)!.priceCrc * (includeInverted ? 2 : 1)) : '—'}</strong></div><button className="button primary full" disabled={!proposalReady || busy || (includeInverted && !availableInverted)} onClick={() => { setShowCheckout(true); trackInitiateCheckout(raffle, (selectedOffer(raffle, selected.length)?.priceCrc ?? 0) * (includeInverted ? 2 : 1), selected.length * (includeInverted ? 2 : 1)); }}>Continuar con mi compra <ArrowRight size={17}/></button><p className="phase-note">El pago debe ser verificado por administración para confirmar tus boletos.</p></div>}
         </div>
       </div>
     </main>}
