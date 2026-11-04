@@ -427,3 +427,5 @@ body,#root{background:#130f1d}.site-header{background:rgba(42,28,59,.96);border-
 
 .prize-carousel-stage .prize-photo-open>img.etb-product-frame{object-fit:cover;object-position:50% 44%;padding:0}
 .prize-gallery-stage>img.etb-product-frame{width:min(100%,65dvh);height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 44%}
+
+.admin-purchase-dates{display:flex;flex-wrap:wrap;gap:1rem;align-items:end;border:1px solid #555;border-radius:12px;padding:1rem;margin:1rem 0}.admin-purchase-dates label{display:grid;gap:.4rem;flex:1;min-width:150px}.admin-purchase-dates input{width:100%;color-scheme:dark}.admin-purchase-dates p{flex-basis:100%;margin:0;font-size:.85rem}

@@ -49,6 +49,10 @@ export default function AdminRaffleDetail({ id, token, onBack, onChange, onRevie
   const [page, setPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
   const [status, setStatus] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const invalidDates = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+  const dateQuery = new URLSearchParams({ ...(dateFrom ? { dateFrom } : {}), ...(dateTo ? { dateTo } : {}) }).toString();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedWinner, setSelectedWinner] = useState<NumberRow | null>(null);
@@ -70,17 +74,19 @@ export default function AdminRaffleDetail({ id, token, onBack, onChange, onRevie
 
   const reload = useCallback(async () => {
     const sequence = ++requestSequence.current;
-    const query = new URLSearchParams({ page: String(page) });
+    if (invalidDates) return;
+    const query = new URLSearchParams(dateQuery);
+    query.set('page', String(page));
     if (status) query.set('status', status);
     if (debouncedSearch) query.set('search', debouncedSearch);
     try {
       const [inventory, audit] = await Promise.all([
         adminRequest<Overview>(`/api/admin/campaigns/${id}/overview?${query}`, token),
-        adminRequest<History>(`/api/admin/campaigns/${id}/history?page=${historyPage}`, token),
+        adminRequest<History>(`/api/admin/campaigns/${id}/history?page=${historyPage}&${dateQuery}`, token),
       ]);
       if (sequence === requestSequence.current) { setOverview(inventory); setHistory(audit); setError(''); }
     } catch (cause) { if (sequence === requestSequence.current) setError((cause as Error).message); }
-  }, [id, token, page, historyPage, status, debouncedSearch]);
+  }, [id, token, page, historyPage, status, debouncedSearch, dateQuery, invalidDates]);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void reload(); };
@@ -106,7 +112,7 @@ export default function AdminRaffleDetail({ id, token, onBack, onChange, onRevie
   async function downloadSales() {
     setExporting(true); setExportError('');
     try {
-      const response = await fetch('/api/admin/campaigns/' + id + '/sales.xlsx', { headers: { Authorization: 'Bearer ' + token } });
+      const response = await fetch('/api/admin/campaigns/' + id + '/sales.xlsx?' + dateQuery, { headers: { Authorization: 'Bearer ' + token } });
       if (!response.ok) throw new Error(response.status === 401 ? 'Tu sesión venció. Volvé a ingresar para descargar.' : 'No se pudo descargar el resumen. Intentá de nuevo.');
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a'); link.href = url; link.download = 'ventas-' + (overview?.campaign.slug || id) + '.xlsx';
@@ -131,17 +137,24 @@ export default function AdminRaffleDetail({ id, token, onBack, onChange, onRevie
     <div className="admin-detail-heading"><div><span className="eyebrow">INVENTARIO Y RESULTADO</span><h2>{overview?.campaign.title || 'Cargando rifa...'}</h2></div><button type="button" onClick={() => void reload()} disabled={busy}>Actualizar</button></div>
     {overview?.campaign.status==='LIVE' && <button type="button" className="admin-sale-launch" onClick={()=>setSaleOpen(true)}>+ Registrar venta</button>}
     {saleOpen && overview && <AdminSale campaign={overview.campaign} token={token} onClose={()=>{setSaleOpen(false);void reload();onChange();}} onReview={reservationId=>{setSaleOpen(false);void reload();onChange();onReview(reservationId);}}/>}
+    <fieldset className="admin-purchase-dates"><legend>Fecha de compra</legend>
+      <label>Desde<input type="date" value={dateFrom} max={dateTo || undefined} onChange={event => { setDateFrom(event.target.value); setPage(1); setHistoryPage(1); }}/></label>
+      <label>Hasta<input type="date" value={dateTo} min={dateFrom || undefined} onChange={event => { setDateTo(event.target.value); setPage(1); setHistoryPage(1); }}/></label>
+      <button type="button" disabled={!dateFrom && !dateTo} onClick={() => { setDateFrom(''); setDateTo(''); setPage(1); setHistoryPage(1); }}>Limpiar fechas</button>
+      <p>Fecha del pedido, en horario de Costa Rica. Incluye todo el día final y se aplica a boletos, historial, ventas y Excel.</p>
+    </fieldset>
+    {invalidDates && <Confirmation variant="error" message="La fecha Desde no puede ser posterior a Hasta."/>}
     {error && <Confirmation variant="error" message={error}/>}
     {overview && <>
       <section className="admin-sales-summary" aria-label="Resumen de ventas">
         <h3>Ventas confirmadas</h3>
-        <button type="button" disabled={exporting} onClick={() => void downloadSales()}>{exporting ? 'Preparando Excel...' : 'Descargar Excel'}</button>
+        <button type="button" disabled={exporting || invalidDates} onClick={() => void downloadSales()}>{exporting ? 'Preparando Excel...' : 'Descargar Excel'}</button>
         {exportError && <Confirmation variant="error" message={exportError}/>}
         <p>Solo pagos aprobados. No incluye apartados, pagos en revisión ni pedidos cancelados o vencidos.</p>
         <div className="admin-sales-grid">
           <div><span>Efectivo</span><strong>{currency(overview.sales.cashCrc)}</strong><small>{overview.sales.cashOrders} pedidos</small></div>
           <div><span>SINPE</span><strong>{currency(overview.sales.sinpeCrc)}</strong><small>{overview.sales.sinpeOrders} pedidos</small></div>
-          <div className="admin-sales-total"><span>Total cobrado</span><strong>{currency(overview.sales.totalCrc)}</strong><small>En esta rifa</small></div>
+          <div className="admin-sales-total"><span>Total cobrado</span><strong>{currency(overview.sales.totalCrc)}</strong><small>{dateQuery ? 'En el período seleccionado' : 'En esta rifa'}</small></div>
         </div>
       </section>
       <div className="admin-detail-stats"><div><strong>{overview.counts.AVAILABLE || 0}</strong><span>Disponibles</span></div><div><strong>{overview.counts.RESERVED || 0}</strong><span>Apartados</span></div><div><strong>{overview.counts.SOLD || 0}</strong><span>Vendidos</span></div></div>
@@ -153,7 +166,7 @@ export default function AdminRaffleDetail({ id, token, onBack, onChange, onRevie
       <div className="admin-ticket-grid">{overview.numbers.map(item => <button className={'admin-ticket-card ' + item.status.toLowerCase()} type="button" key={item.value} onClick={() => { setSelectedTicket(item); if (item.reservation) setParticipantReservationId(item.reservation.id); }} aria-label={`Boleto ${numberLabel(item.value, overview.campaign.numberWidth)}, ${item.status === 'SOLD' ? 'vendido' : item.status === 'RESERVED' ? 'apartado' : 'disponible'}${item.reservation ? ', ' + item.reservation.buyerName : ''}`}><span className="admin-ticket-top"><span>VNOVA TCG / BOLETO</span><span>{item.status === 'SOLD' ? 'VENDIDO' : item.status === 'RESERVED' ? 'APARTADO' : 'DISPONIBLE'}</span></span><strong className="admin-ticket-number">{numberLabel(item.value, overview.campaign.numberWidth)}</strong><span className="admin-ticket-divider"/><span className="admin-ticket-bottom"><span>{item.reservation?.buyerName || 'Sin asignar'}</span><span>VER →</span></span></button>)}{overview.numbers.length === 0 && <p>No hay números con este filtro.</p>}</div>
       {overview.pageCount > 1 && <div className="admin-detail-pages"><button disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button><span>{page} / {overview.pageCount}</span><button disabled={page >= overview.pageCount} onClick={() => setPage(page + 1)}>Siguiente</button></div>}
     </>}
-    <div className="admin-history"><h3>Personas y participaciones</h3><p>Abrí una tarjeta para ver todas las rifas y números de esa persona.</p><div className="admin-history-grid">{history?.reservations.map(item => <article className="admin-history-card" key={item.id}><button type="button" onClick={() => setParticipantReservationId(item.id)}><span className="admin-history-card-top"><strong>{item.buyerName}</strong><span>{item.status === 'CONFIRMED' ? 'Vendido' : item.status === 'PENDING_REVIEW' ? 'En revisión' : item.status === 'ACTIVE' ? 'Apartado' : item.status === 'EXPIRED' ? 'Vencido' : 'Cancelado'}</span></span><span className="admin-history-card-count">{item.selectedValues.length} <small>{item.selectedValues.length === 1 ? 'boleto' : 'boletos'}</small></span><span className="admin-history-card-bottom"><span>{new Date(item.createdAt).toLocaleDateString('es-CR')} · {currency(item.totalCrc)}</span><span>ABRIR →</span></span></button>{['ACTIVE', 'PENDING_REVIEW'].includes(item.status) && <button className="admin-history-review" type="button" disabled={busy} onClick={() => onReview(item.id)}>Revisar pago</button>}</article>)}{history?.reservations.length === 0 && <p>No hay movimientos todavía.</p>}</div>{history && history.pageCount > 1 && <div className="admin-detail-pages"><button disabled={historyPage <= 1} onClick={() => setHistoryPage(historyPage - 1)}>Anterior</button><span>{historyPage} / {history.pageCount}</span><button disabled={historyPage >= history.pageCount} onClick={() => setHistoryPage(historyPage + 1)}>Siguiente</button></div>}</div>
+    <div className="admin-history"><h3>Personas y participaciones</h3><p>Abrí una tarjeta para ver todas las rifas y números de esa persona.</p><div className="admin-history-grid">{history?.reservations.map(item => <article className="admin-history-card" key={item.id}><button type="button" onClick={() => setParticipantReservationId(item.id)}><span className="admin-history-card-top"><strong>{item.buyerName}</strong><span>{item.status === 'CONFIRMED' ? 'Vendido' : item.status === 'PENDING_REVIEW' ? 'En revisión' : item.status === 'ACTIVE' ? 'Apartado' : item.status === 'EXPIRED' ? 'Vencido' : 'Cancelado'}</span></span><span className="admin-history-card-count">{item.selectedValues.length} <small>{item.selectedValues.length === 1 ? 'boleto' : 'boletos'}</small></span><span className="admin-history-card-bottom"><span>{new Date(item.createdAt).toLocaleDateString('es-CR', { timeZone: 'America/Costa_Rica' })} · {currency(item.totalCrc)}</span><span>ABRIR →</span></span></button>{['ACTIVE', 'PENDING_REVIEW'].includes(item.status) && <button className="admin-history-review" type="button" disabled={busy} onClick={() => onReview(item.id)}>Revisar pago</button>}</article>)}{history?.reservations.length === 0 && <p>No hay movimientos con estos filtros.</p>}</div>{history && history.pageCount > 1 && <div className="admin-detail-pages"><button disabled={historyPage <= 1} onClick={() => setHistoryPage(historyPage - 1)}>Anterior</button><span>{historyPage} / {history.pageCount}</span><button disabled={historyPage >= history.pageCount} onClick={() => setHistoryPage(historyPage + 1)}>Siguiente</button></div>}</div>
     {selectedTicket && !participantReservationId && overview && <div className="participant-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedTicket(null); }}><section className="participant-panel participant-available" role="dialog" aria-modal="true" aria-label="Detalle del boleto"><button className="participant-close" type="button" onClick={() => setSelectedTicket(null)} aria-label="Cerrar">×</button><span className="eyebrow">VNOVA TCG / BOLETO</span><strong>{numberLabel(selectedTicket.value, overview.campaign.numberWidth)}</strong><p>Este número está disponible. Aún no tiene una persona asignada.</p></section></div>}
     {participantReservationId && <AdminParticipantDetail reservationId={participantReservationId} token={token} onClose={() => { setParticipantReservationId(null); setSelectedTicket(null); }} onReview={reservationId => { setParticipantReservationId(null); setSelectedTicket(null); onReview(reservationId); }} onChooseWinner={selectedTicket?.status === 'SOLD' && selectedTicket.prizeEligible && overview && overview.campaign.winners.length < overview.campaign.prizeCount && !overview.campaign.winners.some(item => !overview.campaign.prizeSources[item.position - 1] && item.numberValue === selectedTicket.value) ? () => { setWinnerError(''); setSelectedWinner(selectedTicket); setParticipantReservationId(null); setSelectedTicket(null); } : undefined} />}
     {selectedWinner && overview && <div className="winner-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setSelectedWinner(null); }}><section className="winner-modal" role="dialog" aria-modal="true" aria-labelledby="winner-modal-title"><span className="eyebrow">PUBLICAR RESULTADO</span><h2 id="winner-modal-title">¿Publicar el {overview.campaign.winners.length + 1}.º premio?</h2><div className="winner-modal-ticket"><span>{overview.campaign.prizes[overview.campaign.winners.length]}</span><strong>{numberLabel(selectedWinner.value, overview.campaign.numberWidth)}</strong><span>{selectedWinner.reservation?.buyerName || 'Sin boleto vendido'}</span></div><p>{overview.nextInverse ? 'El número se obtiene invirtiendo el resultado directo. ' : ''}{overview.nextInverse && !overview.nextInverse.sold ? 'Se publicará sin ganador porque no hay una compra confirmada. ' : 'El resultado aparecerá en el podio público. '}{overview.campaign.winners.length + 1 === overview.campaign.prizeCount ? ' Esta publicación cerrará la rifa.' : ' Podrás publicar el siguiente premio después.'}</p>{winnerError && <Confirmation variant="error" message={winnerError}/>}<div className="winner-modal-actions"><button ref={winnerCancelRef} type="button" disabled={busy} onClick={() => setSelectedWinner(null)}>Cancelar</button><button type="button" disabled={busy} onClick={() => void publishWinner()}>{busy ? 'Publicando...' : overview.nextInverse && !overview.nextInverse.sold ? 'Publicar sin ganador' : 'Publicar ganador'}</button></div></section></div>}

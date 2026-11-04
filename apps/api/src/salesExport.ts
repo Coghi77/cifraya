@@ -1,8 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
 
-export async function raffleSales(db: PrismaClient, campaignId: string) {
-  const payments = await db.reservation.groupBy({ by: ['paymentMethod'], where: { campaignId, status: 'CONFIRMED' }, _sum: { totalCrc: true }, _count: { _all: true } });
+export async function raffleSales(db: PrismaClient, campaignId: string, dateWhere: Pick<Prisma.ReservationWhereInput, 'createdAt'> = {}) {
+  const payments = await db.reservation.groupBy({ by: ['paymentMethod'], where: { campaignId, status: 'CONFIRMED', ...dateWhere }, _sum: { totalCrc: true }, _count: { _all: true } });
   const sales = { cashCrc: 0, sinpeCrc: 0, cashOrders: 0, sinpeOrders: 0, totalCrc: 0 };
   for (const payment of payments) {
     const amount = payment._sum.totalCrc ?? 0;

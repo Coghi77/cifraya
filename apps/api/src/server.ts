@@ -1,3 +1,4 @@
+import { purchaseDates, purchaseDateWhere } from './purchaseDates.js';
 import { validAdminCredential } from './adminCredential.js';
 import {readMedia, storeMedia} from './mediaStorage.js';
 import { registerSeo } from './seo.js';
@@ -737,15 +738,21 @@ app.get('/api/winners', async () => {
 
 app.get<{ Params: { id: string } }>('/api/admin/campaigns/:id/sales.xlsx', async (request, reply) => {
   if (!adminAuthorized(request.headers.authorization)) return reply.code(401).send({ error: 'Acceso no autorizado' });
+  const dates = purchaseDates.safeParse(request.query);
+  if (!dates.success) return reply.code(400).send({ error: 'Revisá las fechas de compra: usá fechas válidas y un rango en orden.' });
+  const dateWhere = purchaseDateWhere(dates.data);
   const campaign = await db.campaign.findUnique({ where: { id: request.params.id }, select: { title: true } });
   if (!campaign) return reply.code(404).send({ error: 'Rifa no encontrada' });
-  const rows = await db.reservation.findMany({ where: { campaignId: request.params.id, status: 'CONFIRMED' }, select: { orderNumber: true, buyerName: true, createdAt: true, totalCrc: true, paymentMethod: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+  const rows = await db.reservation.findMany({ where: { campaignId: request.params.id, status: 'CONFIRMED', ...dateWhere }, select: { orderNumber: true, buyerName: true, createdAt: true, totalCrc: true, paymentMethod: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
   const buffer = await salesWorkbook(campaign.title, rows);
   return reply.header('Cache-Control', 'private, no-store').header('Content-Disposition', 'attachment; filename="ventas-rifa.xlsx"').type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(buffer);
 });
 
 app.get<{ Params: { id: string }; Querystring: { page?: string; search?: string; status?: string } }>('/api/admin/campaigns/:id/overview', async (request, reply) => {
   if (!adminAuthorized(request.headers.authorization)) return reply.code(401).send({ error: 'Acceso no autorizado' });
+  const dates = purchaseDates.safeParse(request.query);
+  if (!dates.success) return reply.code(400).send({ error: 'Revisá las fechas de compra: usá fechas válidas y un rango en orden.' });
+  const dateWhere = purchaseDateWhere(dates.data);
   await expireReservations();
   const campaign = await db.campaign.findUnique({ where: { id: request.params.id }, select: { id: true, slug:true,status:true,numbersPerSticker:true,priceCrc:true,packages:packageSelect, title: true, numberCount: true, numberWidth: true, prizeCount: true, prizes: true, prizeSources: true, drawResults: true, drawReference: true, prize: true, secondPrize: true, thirdPrize: true, invertedPrizeEnabled: true, winners: { select: { position: true, numberValue: true, reservationId: true }, orderBy: { position: 'asc' } } } });
   if (!campaign) return reply.code(404).send({ error: 'Rifa no encontrada' });
@@ -753,13 +760,13 @@ app.get<{ Params: { id: string }; Querystring: { page?: string; search?: string;
   const search = request.query.search?.trim() || '';
   if (search.length > 100) return reply.code(400).send({ error: 'La búsqueda es demasiado larga.' });
   const status = ['AVAILABLE', 'RESERVED', 'SOLD'].includes(request.query.status || '') ? request.query.status as 'AVAILABLE' | 'RESERVED' | 'SOLD' : undefined;
-  const where = { campaignId: campaign.id, ...(ticketSearchWhere(search, campaign.numberWidth) || {}), ...(status ? { status } : {}) };
+  const where = { campaignId: campaign.id, ...(ticketSearchWhere(search, campaign.numberWidth) || {}), ...(status ? { status } : {}), ...(dateWhere.createdAt ? { reservation: { is: dateWhere } } : {}) };
   const [counts, total, numbers, sales] = await Promise.all([
-    db.entryNumber.groupBy({ by: ['status'], where: { campaignId: campaign.id }, _count: { _all: true } }),
+    db.entryNumber.groupBy({ by: ['status'], where: { campaignId: campaign.id, ...(dateWhere.createdAt ? { reservation: { is: dateWhere } } : {}) }, _count: { _all: true } }),
     db.entryNumber.count({ where }),
     db.entryNumber.findMany({ where, orderBy: { value: 'asc' }, skip: (page - 1) * 100, take: 100,
       select: { value: true, status: true, reservation: { select: { id: true, buyerName: true, includesInverted: true, baseValues: true } } } }),
-    raffleSales(db, campaign.id),
+    raffleSales(db, campaign.id, dateWhere),
   ]);
   const inverseValue = inversePrizeNumber(campaign.prizeSources, campaign.winners.length + 1, campaign.numberWidth, campaign.winners);
   const inverseTicket = inverseValue === null ? null : await db.entryNumber.findUnique({ where: { campaignId_value: { campaignId: campaign.id, value: inverseValue } }, select: { status: true, reservation: { select: { buyerName: true } } } });
@@ -769,13 +776,16 @@ app.get<{ Params: { id: string }; Querystring: { page?: string; search?: string;
 
 app.get<{ Params: { id: string }; Querystring: { page?: string } }>('/api/admin/campaigns/:id/history', async (request, reply) => {
   if (!adminAuthorized(request.headers.authorization)) return reply.code(401).send({ error: 'Acceso no autorizado' });
+  const dates = purchaseDates.safeParse(request.query);
+  if (!dates.success) return reply.code(400).send({ error: 'Revisá las fechas de compra: usá fechas válidas y un rango en orden.' });
+  const dateWhere = purchaseDateWhere(dates.data);
   await expireReservations();
   const page = Math.max(1, Math.min(1000, Number(request.query.page) || 1));
   const campaign = await db.campaign.findUnique({ where: { id: request.params.id }, select: { id: true, numberWidth: true } });
   if (!campaign) return reply.code(404).send({ error: 'Rifa no encontrada' });
   const [total, reservations] = await Promise.all([
-    db.reservation.count({ where: { campaignId: campaign.id } }),
-    db.reservation.findMany({ where: { campaignId: campaign.id }, orderBy: { createdAt: 'desc' }, skip: (page - 1) * 30, take: 30,
+    db.reservation.count({ where: { campaignId: campaign.id, ...dateWhere } }),
+    db.reservation.findMany({ where: { campaignId: campaign.id, ...dateWhere }, orderBy: { createdAt: 'desc' }, skip: (page - 1) * 30, take: 30,
       select: { id: true, buyerName: true, selectedValues: true, status: true, createdAt: true, expiresAt: true, confirmedAt: true, totalCrc: true } }),
   ]);
   return { page, pageCount: Math.ceil(total / 30), reservations };
