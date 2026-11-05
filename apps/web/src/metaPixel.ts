@@ -67,3 +67,18 @@ export function trackPurchase(order: { orderNumber?: number; status?: string; to
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* storage blocked: event_id still deduplicates */ }
   fbq('track', 'Purchase', { value: order.totalCrc, currency: CURRENCY, content_type: 'product', content_name: order.campaignTitle, order_id: 'CY-' + String(order.orderNumber).padStart(6, '0') }, { eventID: purchaseEventId(order.orderNumber) });
 }
+
+// Funnel milestones: once per raffle and tab session; never include buyer data or ticket values.
+type FunnelStep = 'PackageSelected' | 'NumberSelectionStarted' | 'NumbersSelected' | 'ReservationSubmitted' | 'ReservationCreated';
+const funnelSeen = new Set<string>();
+export function trackRaffleStep(step: FunnelStep, raffle: { slug: string; isTest?: boolean }, quantity: number, mode: 'random' | 'manual') {
+  if (!started || !tracked() || raffle.isTest) return;
+  const key = `vn-funnel-${raffle.slug}-${step}`;
+  if (funnelSeen.has(key)) return;
+  try { if (sessionStorage.getItem(key)) return; } catch { /* use in-memory fallback */ }
+  try {
+    fbq('trackCustom', step, { content_ids: [raffle.slug], num_items: quantity, selection_mode: mode });
+    funnelSeen.add(key);
+    try { sessionStorage.setItem(key, '1'); } catch { /* storage may be blocked */ }
+  } catch { /* analytics must never interrupt a purchase */ }
+}
