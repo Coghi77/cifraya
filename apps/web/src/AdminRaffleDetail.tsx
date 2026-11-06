@@ -51,6 +51,17 @@ export default function AdminRaffleDetail({ id, token, onBack, onChange, onRevie
   const [status, setStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [datePreset, setDatePreset] = useState('all');
+  function chooseDatePreset(value: string) {
+    setDatePreset(value);
+    if (value === 'custom') return;
+    const today = new Date(Date.now() - 6 * 60 * 60 * 1000);
+    const day = (offset: number) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - offset)).toISOString().slice(0, 10);
+    const offset = value === 'yesterday' ? 1 : value === 'before' ? 2 : 0;
+    setDateFrom(value === 'all' ? '' : day(value === 'week' ? 6 : offset));
+    setDateTo(value === 'all' ? '' : day(offset));
+    setPage(1); setHistoryPage(1);
+  }
   const invalidDates = Boolean(dateFrom && dateTo && dateFrom > dateTo);
   const dateQuery = new URLSearchParams({ ...(dateFrom ? { dateFrom } : {}), ...(dateTo ? { dateTo } : {}) }).toString();
   const [search, setSearch] = useState('');
@@ -138,10 +149,14 @@ export default function AdminRaffleDetail({ id, token, onBack, onChange, onRevie
     {overview?.campaign.status==='LIVE' && <button type="button" className="admin-sale-launch" onClick={()=>setSaleOpen(true)}>+ Registrar venta</button>}
     {saleOpen && overview && <AdminSale campaign={overview.campaign} token={token} onClose={()=>{setSaleOpen(false);void reload();onChange();}} onReview={reservationId=>{setSaleOpen(false);void reload();onChange();onReview(reservationId);}}/>}
     <fieldset className="admin-purchase-dates"><legend>Fecha de compra</legend>
+      <div className="admin-date-presets" role="group" aria-label="Período de compra">
+        {[['all', 'Todas'], ['today', 'Hoy'], ['yesterday', 'Ayer'], ['before', 'Anteayer'], ['week', 'Últimos 7 días'], ['custom', 'Elegir fechas']].map(([value, label]) => <button key={value} type="button" aria-pressed={datePreset === value} onClick={() => chooseDatePreset(value)}>{label}</button>)}
+      </div>
+      {datePreset === 'custom' && <div className="admin-date-custom">
       <label>Desde<input type="date" value={dateFrom} max={dateTo || undefined} onChange={event => { setDateFrom(event.target.value); setPage(1); setHistoryPage(1); }}/></label>
       <label>Hasta<input type="date" value={dateTo} min={dateFrom || undefined} onChange={event => { setDateTo(event.target.value); setPage(1); setHistoryPage(1); }}/></label>
-      <button type="button" disabled={!dateFrom && !dateTo} onClick={() => { setDateFrom(''); setDateTo(''); setPage(1); setHistoryPage(1); }}>Limpiar fechas</button>
-      <p>Fecha del pedido, en horario de Costa Rica. Incluye todo el día final y se aplica a boletos, historial, ventas y Excel.</p>
+      </div>}
+      <p>{dateFrom && dateTo ? `${dateFrom} → ${dateTo}. ` : ''}Horario de Costa Rica. Aplica a boletos, historial, ventas y Excel.</p>
     </fieldset>
     {invalidDates && <Confirmation variant="error" message="La fecha Desde no puede ser posterior a Hasta."/>}
     {error && <Confirmation variant="error" message={error}/>}
