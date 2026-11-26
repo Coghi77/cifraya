@@ -25,6 +25,7 @@ export default function EditRaffle({ raffle, token, onClose, onSaved, onUnauthor
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const isDraft = raffle.status === 'DRAFT';
+  const liveCanChangePerSticker = raffle.status === 'LIVE' && Boolean(raffle.numbersPerSticker);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -40,11 +41,17 @@ export default function EditRaffle({ raffle, token, onClose, onSaved, onUnauthor
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (liveCanChangePerSticker) {
+      const perSticker = Number(form.numbersPerSticker);
+      if (!Number.isInteger(perSticker) || perSticker < 1 || perSticker > 20) { setError('Cada boleto debe incluir entre 1 y 20 números.'); return; }
+      if (cards.some(card => Number(card.count) * perSticker > 100)) { setError('Cada tarjeta puede incluir como máximo 100 números.'); return; }
+      if (perSticker !== raffle.numbersPerSticker && !window.confirm(`Cada boleto pasará de ${raffle.numbersPerSticker} a ${perSticker} números para las compras nuevas. Los pedidos ya hechos conservan sus números y su precio. Las selecciones en curso se liberan. ¿Continuar?`)) return;
+    }
     if (isDraft && (form.prizes.length > Number(form.numberCount) || form.prizes.some(prize => prize.trim().length < 3))) { setError('Completá cada premio y verificá que no haya más premios que números.'); return; }
     const payload = isDraft ? {
       ...form, drawDate:form.drawMode==='DATE'?toDrawDate(form.drawDate):null, priceCrc: Number(form.priceCrc), numberCount: Number(form.numberCount),
       numbersPerSticker: Number(form.numbersPerSticker), packages: cardPackages(cards, Number(form.numbersPerSticker)),
-    } : { title: form.title, description: form.description, ...(raffle.status === 'LIVE' ? {packages:cardPackages(cards,raffle.numbersPerSticker || 1), drawMode:form.drawMode, drawDate:form.drawMode==='DATE'?toDrawDate(form.drawDate):null} : {}) };
+    } : { title: form.title, description: form.description, ...(raffle.status === 'LIVE' ? {packages:cardPackages(cards,liveCanChangePerSticker ? Number(form.numbersPerSticker) : raffle.numbersPerSticker || 1), ...(liveCanChangePerSticker ? {numbersPerSticker: Number(form.numbersPerSticker)} : {}), drawMode:form.drawMode, drawDate:form.drawMode==='DATE'?toDrawDate(form.drawDate):null} : {}) };
     setBusy(true); setError('');
     try {
       const response = await fetch(`/api/admin/campaigns/${raffle.id}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -61,7 +68,7 @@ export default function EditRaffle({ raffle, token, onClose, onSaved, onUnauthor
   return <div className="edit-raffle-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <section className="edit-raffle-panel" role="dialog" aria-modal="true" aria-labelledby="edit-raffle-title">
       <div className="edit-raffle-heading"><div><span className="eyebrow">CENTRO DE CONTROL</span><h2 id="edit-raffle-title">Editar rifa</h2></div><button type="button" onClick={onClose} disabled={busy} aria-label="Cerrar edición">×</button></div>
-      {!isDraft && <p className="edit-raffle-note">Las tarjetas nuevas se aplican a futuras reservas. Los pedidos existentes conservan su precio y sus números. Los premios y la cantidad de números por boleto no cambian.</p>}
+      {!isDraft && <p className="edit-raffle-note">Las tarjetas nuevas se aplican a futuras reservas. Los pedidos existentes conservan su precio, sus números y la cantidad de números por boleto con la que se compraron. Los premios no cambian.</p>}
       <form className="form-grid" onSubmit={save}>
         <div className="studio-form-section"><h3>Datos de la rifa</h3><label>Nombre de la rifa<input required minLength={3} maxLength={120} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })}/></label>
         {isDraft && <label>Enlace de la rifa<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80} value={form.slug} onChange={event => setForm({ ...form, slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}/></label>}
@@ -74,7 +81,7 @@ export default function EditRaffle({ raffle, token, onClose, onSaved, onUnauthor
           <label>Números incluidos por boleto<input required type="number" min="1" max="20" step="1" value={form.numbersPerSticker} onChange={event => setForm({ ...form, numbersPerSticker: event.target.value })}/></label>
           <StickerCardEditor cards={cards} onChange={setCards} numbersPerSticker={Number(form.numbersPerSticker)}/>
         </div>}
-        {raffle.status === 'LIVE' && <div className="studio-form-section"><h3>Tarjetas de compra</h3><p>Los cambios de precio se aplican a las nuevas reservas.</p><StickerCardEditor cards={cards} onChange={setCards} numbersPerSticker={raffle.numbersPerSticker || 1}/></div>}
+        {raffle.status === 'LIVE' && <div className="studio-form-section"><h3>Tarjetas de compra</h3><p>Los cambios de precio y de números por boleto se aplican solo a las nuevas reservas.</p>{liveCanChangePerSticker && <label>Números incluidos por boleto<input required type="number" min="1" max="20" step="1" value={form.numbersPerSticker} onChange={event => setForm({ ...form, numbersPerSticker: event.target.value })}/><small>Actualmente {raffle.numbersPerSticker} números por boleto. Las compras anteriores no cambian.</small></label>}<StickerCardEditor cards={cards} onChange={setCards} numbersPerSticker={liveCanChangePerSticker ? Number(form.numbersPerSticker) || 1 : raffle.numbersPerSticker || 1}/></div>}
         {error && <Confirmation variant="error" message={error}/>}
         <div className="edit-raffle-actions"><button type="button" onClick={onClose} disabled={busy}>Cancelar</button><button type="submit" disabled={busy}>{busy ? 'Guardando...' : 'Guardar cambios'}</button></div>
       </form>

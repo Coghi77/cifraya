@@ -339,7 +339,7 @@ export default function App() {
         try {
           const updated = await api<Raffle>(`/api/campaigns/${encodeURIComponent(raffle.slug)}`);
           setRaffle(current => current?.id === updated.id ? updated : current);
-          if (JSON.stringify(updated.packages) !== JSON.stringify(raffle.packages) && !reservation) {
+          if ((JSON.stringify(updated.packages) !== JSON.stringify(raffle.packages) || updated.numbersPerSticker !== raffle.numbersPerSticker) && !reservation) {
             setShowCheckout(false); setProposalReady(false); setSelected([]); setRandomQuantity(''); setIncludeInverted(false); setAvailableInverted(null);
             setError('Las tarjetas se actualizaron. Elegí una tarjeta para continuar con el precio vigente.');
           }
@@ -355,7 +355,7 @@ export default function App() {
     }
     window.addEventListener('cifraya:update', refresh);
     return () => { stopped = true; window.removeEventListener('cifraya:update', refresh); };
-  }, [view, adminDetailId, adminUnlocked, adminToken, raffle?.slug, JSON.stringify(raffle?.packages), reservation?.token, lookupCode, lookupResult?.status, proposalReady, selectionLoading, randomQuantity, selected.length, showCheckout, selectionMode]);
+  }, [view, adminDetailId, adminUnlocked, adminToken, raffle?.slug, JSON.stringify(raffle?.packages), raffle?.numbersPerSticker, reservation?.token, lookupCode, lookupResult?.status, proposalReady, selectionLoading, randomQuantity, selected.length, showCheckout, selectionMode]);
 
   useEffect(() => {
     if (holdExpiresAt && holdCountdown === '00:00' && new Date(holdExpiresAt).getTime() <= currentServerTime() && !reservation) {

@@ -328,7 +328,7 @@ async function createReservation(request:FastifyRequest,reply:FastifyReply,allow
       const liveCampaign = await tx.campaign.findUnique({ where: { id: campaign.id }, include: { packages: packageSelect } });
       if (liveCampaign?.status !== 'LIVE') throw new Error('CAMPAIGN_CLOSED');
       const liveOffer = purchaseOffer(liveCampaign, uniqueValues.length);
-      if (!liveOffer || liveOffer.priceCrc !== selectedPackage.priceCrc || (input.expectedTotalCrc !== undefined && input.expectedTotalCrc !== liveOffer.priceCrc * (input.includeInverted ? 2 : 1))) throw new Error('PRICE_CHANGED');
+      if (!liveOffer || liveCampaign.numbersPerSticker !== campaign.numbersPerSticker || liveOffer.priceCrc !== selectedPackage.priceCrc || (input.expectedTotalCrc !== undefined && input.expectedTotalCrc !== liveOffer.priceCrc * (input.includeInverted ? 2 : 1))) throw new Error('PRICE_CHANGED');
       const key = sessionKey(request.headers.cookie);
       if (!key) throw new Error('PROPOSAL_REQUIRED');
       const proposal = await tx.numberProposal.findUnique({ where: { campaignId_sessionKey: { campaignId: campaign.id, sessionKey: key } } });
@@ -347,8 +347,8 @@ async function createReservation(request:FastifyRequest,reply:FastifyReply,allow
           selectedValues: allValues,
           baseValues: uniqueValues,
           includesInverted: input.includeInverted,
-          stickerCount: campaign.numbersPerSticker ? uniqueValues.length / campaign.numbersPerSticker : null,
-          numbersPerSticker: campaign.numbersPerSticker,
+          stickerCount: liveCampaign.numbersPerSticker ? uniqueValues.length / liveCampaign.numbersPerSticker : null,
+          numbersPerSticker: liveCampaign.numbersPerSticker,
           totalCrc: selectedPackage.priceCrc * (input.includeInverted ? 2 : 1),
           expiresAt: new Date(Date.now() + 30 * 60_000),
         },
@@ -644,7 +644,7 @@ app.patch<{ Params: { id: string } }>('/api/admin/campaigns/:id', async (request
   if (!adminAuthorized(request.headers.authorization)) return reply.code(401).send({ error: 'Acceso no autorizado' });
   const current = await db.campaign.findUnique({ where: { id: request.params.id }, select: { status: true, drawMode:true, drawDate:true } });
   if (!current) return reply.code(404).send({ error: 'Rifa no encontrada.' });
-  const parsed = (current.status === 'DRAFT' ? campaignInput : z.object({ ...drawFields, title: z.string().min(3).max(120), description: z.string().max(3000).default(''), packages: z.array(z.object({quantity:z.number().int().min(1).max(100),priceCrc:z.number().int().positive().max(100_000_000)})).max(10).optional() }).strict()).safeParse(request.body);
+  const parsed = (current.status === 'DRAFT' ? campaignInput : z.object({ ...drawFields, title: z.string().min(3).max(120), description: z.string().max(3000).default(''), packages: z.array(z.object({quantity:z.number().int().min(1).max(100),priceCrc:z.number().int().positive().max(100_000_000)})).max(10).optional(), numbersPerSticker: z.number().int().min(1).max(20).optional() }).strict()).safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error: 'Revisá los datos de la rifa.' });
   const hasSchedule=parsed.data.drawMode!==undefined || parsed.data.drawDate!==undefined;
   const schedule=resolveDrawSchedule(parsed.data,current);
@@ -655,13 +655,30 @@ app.patch<{ Params: { id: string } }>('/api/admin/campaigns/:id', async (request
       const campaign = await tx.campaign.findUnique({ where: { id: request.params.id }, select: { status: true, numbersPerSticker: true, numberCount: true, _count: { select: { reservations: true, winners: true } } } });
       if (!campaign || campaign.status !== current.status) throw new Error('CAMPAIGN_CHANGED');
       if (campaign.status !== 'DRAFT') {
-        const packages = parsed.data.packages;
+        let packages = parsed.data.packages;
+        // Numbers per boleto may change on a LIVE sticker raffle. It only applies to new
+        // selections: every Reservation keeps its own numbersPerSticker, stickerCount,
+        // selectedValues and totalCrc, and is never written here.
+        const requestedPerSticker = parsed.data.numbersPerSticker;
+        const perStickerChanged = requestedPerSticker !== undefined && requestedPerSticker !== campaign.numbersPerSticker;
+        if (perStickerChanged && (campaign.status !== 'LIVE' || !campaign.numbersPerSticker)) throw new Error('PER_STICKER_LOCKED');
+        const perSticker = perStickerChanged ? requestedPerSticker! : campaign.numbersPerSticker || 1;
+        if (perStickerChanged && packages === undefined) {
+          // Keep the same boletos and prices per card, recalculating how many numbers each includes.
+          const current = await tx.pricePackage.findMany({ where: { campaignId: request.params.id }, select: { quantity: true, priceCrc: true } });
+          packages = current.map(item => ({ quantity: item.quantity / campaign.numbersPerSticker! * perSticker, priceCrc: item.priceCrc }));
+        }
         if (packages !== undefined) {
           if (campaign.status !== 'LIVE') throw new Error('CAMPAIGN_CHANGED');
-          if (new Set(packages.map(item => item.quantity)).size !== packages.length || packages.some(item => !validStickerQuantity(item.quantity, campaign.numbersPerSticker || 1))) throw new Error('INVALID_PACKAGES');
+          if (new Set(packages.map(item => item.quantity)).size !== packages.length || packages.some(item => !validStickerQuantity(item.quantity, perSticker))) throw new Error('INVALID_PACKAGES');
           await tx.pricePackage.deleteMany({where:{campaignId:request.params.id}});
         }
-        return tx.campaign.update({where:{id:request.params.id},data:{...scheduleUpdate,title:parsed.data.title,description:parsed.data.description,...(packages !== undefined ? {packages:{create:packages}} : {})}});
+        if (perStickerChanged) {
+          // Temporary selections were sized for the old boleto; release them so buyers choose again.
+          await tx.numberProposal.deleteMany({ where: { campaignId: request.params.id, consumedAt: null } });
+          await tx.entryNumber.updateMany({ where: { campaignId: request.params.id, status: 'AVAILABLE', holdKey: { not: null } }, data: { holdKey: null, holdExpiresAt: null } });
+        }
+        return tx.campaign.update({where:{id:request.params.id},data:{...scheduleUpdate,title:parsed.data.title,description:parsed.data.description,...(perStickerChanged ? {numbersPerSticker: perSticker} : {}),...(packages !== undefined ? {packages:{create:packages}} : {})}});
       }
       const input = parsed.data as z.infer<typeof campaignInput>;
       if (campaign._count.reservations || campaign._count.winners) throw new Error('CAMPAIGN_CHANGED');
@@ -689,6 +706,7 @@ app.patch<{ Params: { id: string } }>('/api/admin/campaigns/:id', async (request
     if (error instanceof Error && error.message === 'INVALID_PRIZES') return reply.code(400).send({ error: 'Indicá el premio de cada posición.' });
     if (error instanceof Error && error.message === 'INVALID_INVERTED') return reply.code(400).send({ error: 'Activá los invertidos antes de darles premio.' });
     if (error instanceof Error && error.message === 'INVALID_PACKAGES') return reply.code(400).send({ error: 'Revisá las cantidades y precios de las tarjetas.' });
+    if (error instanceof Error && error.message === 'PER_STICKER_LOCKED') return reply.code(400).send({ error: 'Solo una rifa abierta con boletos puede cambiar los números por boleto.' });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return reply.code(409).send({ error: 'Ese identificador URL ya existe.' });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return reply.code(409).send({ error: 'La rifa cambió. Intentá de nuevo.' });
     throw error;
