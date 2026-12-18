@@ -418,7 +418,7 @@ app.get<{ Params: { token: string } }>('/api/reservations/:token', async (reques
   await expireReservations();
   const reservation = await db.reservation.findUnique({
     where: { lookupToken: request.params.token },
-    include: { campaign: { select: { title: true, numberWidth: true, priceCrc: true } }, numbers: { select: { value: true } }, _count: { select: { proofs: true } } },
+    include: { campaign: { select: { title: true, numberWidth: true, priceCrc: true, isTest: true } }, numbers: { select: { value: true } }, _count: { select: { proofs: true } } },
   });
   if (!reservation) return reply.code(404).send({ error: 'Reserva no encontrada' });
   return {
@@ -457,7 +457,7 @@ app.post('/api/reservations/lookup', async (request, reply) => {
       reviewNote: true,
       _count: { select: { proofs: true } },
       numbers: { select: { value: true } },
-      campaign: { select: { title: true, numberWidth: true, priceCrc: true } },
+      campaign: { select: { title: true, numberWidth: true, priceCrc: true, isTest: true } },
     },
   });
   if (!reservation) return reply.code(404).send({ error: 'No encontramos una reserva con ese código.' });

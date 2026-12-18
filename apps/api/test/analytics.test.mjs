@@ -23,3 +23,12 @@ test('CAPI uses the browser PageView id without order details',()=>{
   assert.equal(new URL(event.event_source_url).pathname,'/rifa/demo');
   assert.deepEqual(Object.keys(event.user_data),['fbp','client_user_agent']);
 });
+
+test('CAPI purchase identifier and value agree with the browser for order 42',async()=>{
+  const {purchasePayload}=await import('../dist/metaConversions.js');
+  const payload=purchasePayload({orderNumber:42,confirmedAt:new Date(),totalCrc:2000,buyerName:'Prueba local',buyerEmail:'qa@example.invalid',buyerPhone:'00000000',campaign:{title:'Demo',slug:'demo'}},'https://example.invalid');
+  assert.equal(payload.event_id,'purchase-42');
+  assert.equal(payload.event_name,'Purchase');
+  assert.equal(payload.custom_data.value,2000);
+  assert.equal(payload.custom_data.currency,'CRC');
+});

@@ -235,3 +235,5 @@ Correo inicial unificado: RESERVED explica reserva, carga pendiente y revision c
 - /estudio-vnova/vista-previa requiere iniciar sesión en el panel. Salir al sitio conserva la sesión en memoria y Volver al panel vuelve al estudio. Las recargas requieren autenticarse otra vez.
 - GET /api/admin/preview y /api/admin/preview/session validan el bearer. Portada de rifas activas, borradores, pausadas y finalizadas con fotos privadas. La prueba usa números locales de ejemplo, no toca inventario, pagos, correo ni analítica. Las finalizadas con resultado siguen en Ganadores.
 - Con Próximamente activo se bloquea el catálogo público y las nuevas compras. La consulta por token privado y los comprobantes de reservas existentes conservan sus reglas.
+
+- Meta no se inicia en /pedido con código privado. Las confirmaciones de esa ruta dependen de CAPI. En vistas públicas se excluyen pagos de prueba y confirmaciones sin fecha válida. La deduplicación por pedido usa memoria, almacenamiento local y el mismo event_id que el servidor.

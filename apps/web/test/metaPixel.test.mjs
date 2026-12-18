@@ -43,3 +43,52 @@ test('checkout and proof stages count once per tab even on retries',()=>{
   assert.equal(calls.filter(c=>c[1]==='InitiateCheckout').length,1);
   assert.deepEqual(calls.filter(c=>c[0]==='trackCustom').map(c=>c[1]),['CheckoutOpened','ProofSelected','ProofUploadFailed','ProofUploaded']);
 });
+
+test('all custom events deduplicate on retries and never fire in preview',()=>{
+  const {context,track,calls}=setup();
+  const steps=['PackageSelected','NumberSelectionStarted','NumbersSelected','ReservationSubmitted','ReservationCreated','ReservationFailed','ProofSelected','ProofUploaded','ProofUploadFailed','HoldExpired','NumberSelectionFailed','CheckoutOpened','CheckoutClosed','FormStarted'];
+  for(const path of ['/estudio-vnova/vista-previa','/rifa/test','/rifa/test']){
+    context.window.location.pathname=path;
+    for(const step of steps)track(step,{slug:path},2,'random');
+  }
+  assert.deepEqual(calls.filter(c=>c[0]==='trackCustom').map(c=>c[1]),steps);
+});
+test('confirmed SINPE counts once even if storage is blocked, and excludes test orders',()=>{
+  const {context,calls}=setup();
+  const order={status:'CONFIRMED',paymentMethod:'SINPE',confirmedAt:new Date().toISOString(),totalCrc:2000,orderNumber:42};
+  for(const patch of [{campaign:{isTest:true}},{paymentMethod:'CASH'},{status:'PENDING_REVIEW'},{confirmedAt:null},{confirmedAt:'2000-01-01'}])context.exports.trackPurchase({...order,...patch});
+  assert.equal(calls.filter(c=>c[1]==='Purchase').length,0);
+  for(let i=0;i<5;i++)context.exports.trackPurchase(order);
+  assert.deepEqual(calls.filter(c=>c[1]==='Purchase').map(c=>c[3].eventID),['purchase-42']);
+});
+test('repeat initialization, same URL and private order paths do not add PageViews',async()=>{
+  const {context,calls}=setup();
+  context.exports.startMetaPixel();
+  context.history.pushState(); await Promise.resolve();
+  context.window.location.pathname='/pedido';
+  context.history.pushState();await Promise.resolve();
+  assert.equal(calls.filter(c=>c[1]==='PageView').length,1);
+});
+
+test('browser and server share one PageView identifier without query parameters',async()=>{
+  const {context,calls}=setup();
+  const sent=[];
+  context.crypto={randomUUID:()=> '84893ea3-1670-4fcb-b17e-7874bdd09caa'};
+  context.document={cookie:'_fbp=fb.1.123.456'};
+  context.fetch=async(_,options)=>sent.push(JSON.parse(options.body));
+  context.window.location.pathname='/ganadores';
+  context.window.location.search='?utm_campaign=test';
+  context.history.pushState();await Promise.resolve();
+  context.history.pushState();await Promise.resolve();
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].path,'/ganadores');
+  assert.equal(sent[0].eventId,calls.filter(c=>c[1]==='PageView').at(-1)[3].eventID);
+});
+test('ViewContent fires once per raffle and excludes test mode',()=>{
+  const {context,calls}=setup();
+  const raffle={slug:'demo',title:'Demo',priceCrc:2000};
+  context.exports.trackViewContent({...raffle,isTest:true});
+  assert.equal(calls.filter(c=>c[1]==='ViewContent').length,0);
+  context.exports.trackViewContent(raffle);context.exports.trackViewContent(raffle);
+  assert.equal(calls.filter(c=>c[1]==='ViewContent').length,1);
+});

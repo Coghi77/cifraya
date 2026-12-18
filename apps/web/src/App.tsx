@@ -61,7 +61,7 @@ type LookupResult = {
   reviewNote: string | null;
   expiresAt: string;
   values: number[];
-  campaign: { title: string; numberWidth: number; priceCrc: number };
+  campaign: { title: string; numberWidth: number; priceCrc: number; isTest?:boolean };
   orderNumber?: number; paymentMethod?: string; confirmedAt?: string | null;
   baseValues: number[];
   includesInverted: boolean;

@@ -7,7 +7,7 @@ const PIXEL_ID = import.meta.env.VITE_META_PIXEL_ID || '1616494973611926';
 const CURRENCY = 'CRC';
 const PURCHASE_WINDOW_MS = 48 * 60 * 60 * 1000; // Meta only deduplicates browser/server events within 48 h.
 
-const tracked = (path = window.location.pathname) => !/^\/estudio-(?:vnova|cifraya)(?:\/|$)/.test(path);
+const tracked = (path = window.location.pathname) => !/^\/pedido(?:\/|$)/.test(path) && !/^\/estudio-(?:vnova|cifraya)(?:\/|$)/.test(path);
 let started = false;
 let lastPage = '';
 
@@ -55,7 +55,7 @@ export function startMetaPixel() {
 const viewed = new Set<string>();
 export function trackViewContent(raffle: { slug: string; title: string; priceCrc: number; isTest?: boolean }) {
   if (!raffle.isTest) measure(raffle, 'ViewContent');
-  if (raffle.isTest || viewed.has(raffle.slug)) return;
+  if (!started || !tracked() || raffle.isTest || viewed.has(raffle.slug)) return;
   viewed.add(raffle.slug);
   fbq('track', 'ViewContent', { content_ids: [raffle.slug], content_name: raffle.title, content_type: 'product', value: raffle.priceCrc, currency: CURRENCY });
 }
@@ -68,12 +68,15 @@ export function trackInitiateCheckout(raffle: { slug: string; title: string; isT
 
 export const purchaseEventId = (orderNumber: number) => `purchase-${orderNumber}`;
 
+const sentOrders = new Set<number>();
 /** Only for an approved payment (status CONFIRMED). Fires once per order per browser. */
-export function trackPurchase(order: { orderNumber?: number; status?: string; totalCrc: number; paymentMethod?: string; confirmedAt?: string | null; campaignTitle?: string }) {
-  if (order.status !== 'CONFIRMED' || !order.orderNumber || order.paymentMethod === 'CASH') return;
-  if (order.confirmedAt && Date.now() - new Date(order.confirmedAt).getTime() > PURCHASE_WINDOW_MS) return;
+export function trackPurchase(order: { orderNumber?: number; status?: string; totalCrc: number; paymentMethod?: string; confirmedAt?: string | null; campaignTitle?: string; campaign?: {isTest?:boolean; title?:string} }) {
+  if (!started || !tracked() || order.campaign?.isTest || order.status !== 'CONFIRMED' || !order.orderNumber || order.paymentMethod === 'CASH') return;
+  const confirmed = Date.parse(order.confirmedAt || '');
+  if (!Number.isFinite(confirmed) || Date.now()-confirmed >= PURCHASE_WINDOW_MS || sentOrders.has(order.orderNumber)) return;
   const key = 'vn-meta-purchase-' + order.orderNumber;
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* storage blocked: event_id still deduplicates */ }
+  sentOrders.add(order.orderNumber);
   fbq('track', 'Purchase', { value: order.totalCrc, currency: CURRENCY, content_type: 'product', content_name: order.campaignTitle, order_id: 'CY-' + String(order.orderNumber).padStart(6, '0') }, { eventID: purchaseEventId(order.orderNumber) });
 }
 
