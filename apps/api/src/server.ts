@@ -1,3 +1,4 @@
+import {context,visit,filters,record,report} from './analytics.js';
 import { purchaseDates, purchaseDateWhere } from './purchaseDates.js';
 import { validAdminCredential } from './adminCredential.js';
 import {readMedia, storeMedia} from './mediaStorage.js';
@@ -10,7 +11,7 @@ import { composeLotteryNumber } from './lotteryResults.js';
 import { purchaseOffer, validStickerQuantity } from './stickers.js';
 import { selectNumbers } from './selectionHolds.js';
 import { createEmailWorker, enqueuePaymentEmail, emailConfigured, paymentEmail } from './paymentEmails.js';
-import { sendMetaPurchase } from './metaConversions.js';
+import { sendMetaPurchase, sendPage } from './metaConversions.js';
 import { randomBytes } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +60,13 @@ app.put('/api/admin/site-settings', async (request, reply) => {
 });
 // Also stop new purchases from tabs opened before the public screen was enabled.
 app.addHook('preHandler', async (request, reply) => {
-  if (request.method === 'POST' && (request.url.startsWith('/api/campaigns/') || request.url.split('?')[0] === '/api/reservations')) {
+  const path = request.url.split('?')[0];
+  const catalog = /^\/api\/(?:campaigns|campaign-photos|card-collections|winners)(?:\/|$)/.test(path);
+  if (catalog && (request.method === 'GET' || request.method === 'HEAD') && !adminAuthorized(request.headers.authorization)) {
+    const settings = await publicCache.get('site-settings', () => db.siteSettings.findUnique({where:{id:'main'}}));
+    if (settings?.comingSoon) return reply.code(503).header('Cache-Control','no-store').send({error:'Próximamente'});
+  }
+  if (request.method === 'POST' && (path.startsWith('/api/campaigns/') || path === '/api/reservations')) {
     const settings = await db.siteSettings.findUnique({where:{id:'main'}});
     if (settings?.comingSoon) return reply.code(503).send({error:'Próximamente. Las compras están pausadas.'});
   }
@@ -119,7 +126,39 @@ const campaignInput = z.preprocess(normalizePrizeInput, z.object({
   ...drawFields,
 }).refine(data => validPrizeSources(data.prizes, data.prizeSources), { message: 'Cada premio inverso debe apuntar a un premio directo anterior.', path: ['prizeSources'] }).refine(data => data.prizes.length <= data.numberCount, { message: 'No puede haber más premios que números.', path: ['prizes'] }).transform(data => ({ ...data, invertedPrizeEnabled: data.prizeSources.some(source => source > 0), prize: data.prizes[0], prizeCount: data.prizes.length, secondPrize: data.prizes[1], thirdPrize: data.prizes[2] })));
 
+
+const traffic = new Map<string,number>();
+const resetTraffic = setInterval(()=>traffic.clear(),60000);
+resetTraffic.unref();
+app.addHook('onClose',async()=>clearInterval(resetTraffic));
+app.post('/api/visits',{bodyLimit:512},async(request,reply)=>{
+  const count=traffic.get(request.ip) || 0;
+  if(count>=600 || (!count && traffic.size>=10000)) return reply.code(429).send();
+  traffic.set(request.ip,count+1);
+  const page=z.object({eventId:z.string().uuid(),path:z.string().max(150).regex(/^\/(?:ganadores|buscar-boletos|rifa\/[a-zA-Z0-9_-]+)?$/)}).strict().safeParse(request.body);
+  if(page.success){
+    if(process.env.META_PAGEVIEW_CAPI==='true' && (!page.data.path.startsWith('/rifa/') ||
+      await db.campaign.findFirst({where:{slug:page.data.path.slice(6),isTest:false,status:'LIVE'},select:{id:true}}))){
+      void sendPage(page.data.eventId,page.data.path,request.headers.cookie||'',request.headers['user-agent']||'')
+        .catch(()=>app.log.warn('PageView unavailable'));
+    }
+    return reply.code(204).send();
+  }
+  const data=visit.safeParse(request.body);
+  if(!data.success) return reply.code(400).send();
+  await record(db,data.data);
+  return reply.code(204).send();
+});
+app.get('/api/admin/analytics',async(request,reply)=>{
+  reply.header('Cache-Control','no-store');
+  if(!adminAuthorized(request.headers.authorization)) return reply.code(401).send({error:'Acceso no autorizado'});
+  const data=filters.safeParse(request.query);
+  if(!data.success) return reply.code(400).send({error:'Revisá el período seleccionado.'});
+  return report(db,data.data);
+});
+
 const reservationInput = z.object({
+  analytics:context.optional().catch(undefined),
   paymentMethod:z.enum(['SINPE','CASH']).default('SINPE'),
   cashReceived:z.boolean().optional(),
   expectedTotalCrc: z.number().int().positive().optional(),
@@ -274,31 +313,10 @@ app.post<{ Params: { slug: string } }>('/api/campaigns/:slug/proposal', async (r
   } catch (error) {
     if (error instanceof Error && error.message === 'PRICE_CHANGED') return reply.code(409).send({ error: 'Las tarjetas cambiaron. Revisá el precio actualizado antes de reservar.' });
     if (error instanceof Error && error.message === 'CAMPAIGN_CLOSED') return reply.code(409).send({ error: 'Esta rifa ya no está disponible.' });
-    if (error instanceof Error && error.message === 'NUMBER_UNAVAILABLE') return reply.code(409).send({ error: 'Uno de esos números ya no está disponible. Elegí otro.' });
+    if (error instanceof Error && error.message === 'NUMBER_UNAVAILABLE') return reply.code(409).send({ error: 'La selección cambió. Volvé a generar números.' });
     if (error instanceof Error && error.message === 'NO_CHANGES_LEFT') return reply.code(409).send({ error: 'Ya usaste los cinco cambios disponibles.' });
     if (error instanceof Error && error.message === 'NOT_ENOUGH_NUMBERS') return reply.code(409).send({ error: 'No quedan suficientes números disponibles.' });
     if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) return reply.code(409).send({ error: 'La selección cambió. Intentá de nuevo.' });
-    throw error;
-  }
-});
-
-app.post<{ Params: { slug: string } }>('/api/campaigns/:slug/proposal/change', async (request, reply) => {
-  await expireReservations();
-  const key = sessionKey(request.headers.cookie);
-  if (!key) return reply.code(400).send({ error: 'Primero seleccioná un paquete.' });
-  const campaign = await db.campaign.findUnique({ where: { slug: request.params.slug }, select: { id: true, status: true, isTest: true, numberWidth: true, invertedEnabled: true } });
-  if (!campaign || campaign.status !== 'LIVE' || (campaign.isTest && !adminAuthorized(request.headers.authorization))) return reply.code(404).send({ error: 'Rifa no disponible.' });
-  try {
-    const proposal = await selectNumbers(db, campaign, key, { quantity: 0, change: true });
-    broadcast('numbers');
-    return proposal;
-  } catch (error) {
-    if (error instanceof Error && error.message === 'PRICE_CHANGED') return reply.code(409).send({ error: 'Las tarjetas cambiaron. Revisá el precio actualizado antes de reservar.' });
-    if (error instanceof Error && error.message === 'CAMPAIGN_CLOSED') return reply.code(409).send({ error: 'Esta rifa ya no está disponible.' });
-    if (error instanceof Error && error.message === 'PROPOSAL_EXPIRED') return reply.code(409).send({ error: 'La selección venció. Generá otra.' });
-    if (error instanceof Error && error.message === 'NO_CHANGES_LEFT') return reply.code(409).send({ error: 'Ya usaste los cinco cambios disponibles.' });
-    if (error instanceof Error && error.message === 'NOT_ENOUGH_NUMBERS') return reply.code(409).send({ error: 'No quedan suficientes números diferentes disponibles.' });
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return reply.code(409).send({ error: 'La selección cambió. Intentá de nuevo.' });
     throw error;
   }
 });
@@ -337,6 +355,7 @@ async function createReservation(request:FastifyRequest,reply:FastifyReply,allow
       if (consumed.count !== 1) throw new Error('PROPOSAL_REQUIRED');
       const created = await tx.reservation.create({
         data: {
+          journey: !campaign.isTest && !allowCash ? input.analytics?.session : undefined,
           paymentMethod:input.paymentMethod,
           ...(cash?{status:'CONFIRMED' as const,confirmedAt:new Date()}:{}),
           lookupToken: randomBytes(24).toString('hex'),
@@ -362,6 +381,7 @@ async function createReservation(request:FastifyRequest,reply:FastifyReply,allow
       await enqueuePaymentEmail(tx, created.id, cash?'CONFIRMED':'RESERVED');
       return created;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if(reservation.journey && input.analytics) void record(db,{...input.analytics,campaignId:campaign.id,step:'ReservationSubmitted'}).catch(()=>app.log.warn('Visit unavailable'));
     broadcast('reservations');
     emailWorker.kick();
     return reply.code(201).send({
@@ -491,6 +511,25 @@ app.post<{ Params: { token: string } }>('/api/reservations/:token/proofs', { bod
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return reply.code(409).send({ error: 'La reserva cambió. Intentá de nuevo.' });
     throw error;
   }
+});
+
+app.get('/api/admin/preview/session', async (request, reply) => {
+  if (!adminAuthorized(request.headers.authorization)) return reply.code(401).send({ error: 'Acceso no autorizado' });
+  return {ok:true};
+});
+
+app.get('/api/admin/preview', async (request, reply) => {
+  reply.header('Cache-Control','private, no-store');
+  if (!adminAuthorized(request.headers.authorization)) return reply.code(401).send({ error: 'Acceso no autorizado' });
+  const items = await db.campaign.findMany({
+    orderBy:{createdAt:'desc'},
+    include:{photos:photoSelect,packages:packageSelect,_count:{select:{numbers:{where:{status:'SOLD'}}}}}
+  });
+  // Keep the public ordering first, then show work in progress.
+  const rank=(c:typeof items[number])=>c.status==='CLOSED'?2:c.status==='LIVE' && !c.isTest ? 0 : 1;
+  return items.sort((a,b)=>rank(a)-rank(b)).map(({photos,_count,...campaign})=>({
+    ...campaign,photos:imageList(photos),soldCount:_count.numbers
+  }));
 });
 
 app.get('/api/admin/campaigns', async (request, reply) => {
@@ -745,10 +784,10 @@ app.get('/api/winners', async () => {
   const campaigns = await db.campaign.findMany({
     where: { isTest: false, winners: { some: {} } },
     select: { id: true, title: true, prize: true, prizeCount: true, prizes: true, prizeSources: true, drawResults: true, drawReference: true, numberWidth: true,
-      winners: { select: { position: true, numberValue: true, publishedAt: true, reservation: { select: { buyerName: true } } } } },
+      winners: { select: { position: true, numberValue: true, publishedAt: true, reservationId: true } } },
   });
-  return campaigns.flatMap(({ winners, prizes, prizeSources, ...campaign }) => winners.map(({ reservation, ...winner }) => ({
-    ...winner, prize: prizes[winner.position - 1], inverseOf: prizeSources[winner.position - 1] || 0, awarded: Boolean(reservation), buyerName: reservation?.buyerName ?? 'Sin boleto vendido',
+  return campaigns.flatMap(({ winners, prizes, prizeSources, ...campaign }) => winners.map(({ reservationId, ...winner }) => ({
+    ...winner, prize: prizes[winner.position - 1], inverseOf: prizeSources[winner.position - 1] || 0, awarded: Boolean(reservationId),
     campaign: { ...campaign, prizes: prizes.slice(0, 3), prizeSources: prizeSources.slice(0, 3), secondPrize: prizes[1] ?? null, thirdPrize: prizes[2] ?? null },
   }))).sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
   });

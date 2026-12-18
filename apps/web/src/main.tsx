@@ -20,3 +20,5 @@ import './battle-controls.css';
 
 import './podium.css';
 import './prize-carousel.css';
+
+import './conversion.css';

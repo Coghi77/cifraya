@@ -32,3 +32,14 @@ test('admin and test raffles are excluded; tracking errors cannot break checkout
   context.window.fbq = () => { throw new Error('blocked'); };
   assert.doesNotThrow(() => track('ReservationCreated', { slug: 'real' }, 3, 'random'));
 });
+
+test('checkout and proof stages count once per tab even on retries',()=>{
+  const {context,calls,track}=setup();
+  const raffle={slug:'demo',title:'Demo'};
+  for(let i=0;i<2;i++){
+    context.exports.trackInitiateCheckout(raffle,2000,2);
+    for(const step of ['ProofSelected','ProofUploadFailed','ProofUploaded']) track(step,raffle,2,'random');
+  }
+  assert.equal(calls.filter(c=>c[1]==='InitiateCheckout').length,1);
+  assert.deepEqual(calls.filter(c=>c[0]==='trackCustom').map(c=>c[1]),['CheckoutOpened','ProofSelected','ProofUploadFailed','ProofUploaded']);
+});

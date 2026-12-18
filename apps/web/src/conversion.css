@@ -1,0 +1,62 @@
+.admin-shell.admin-shell .studio-navigation{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
+.conversion,.conversion *,.purchase-step,.purchase-step *{box-sizing:border-box;min-width:0}
+.conversion{max-width:1024px;margin:24px auto;padding:clamp(14px,3vw,34px);background:#20172ce8;border:1px solid #58406b;border-radius:16px;color:#faf3ff}
+.conversion h2{font-size:clamp(1.6rem,4vw,2.5rem);margin:.4em 0}
+.conversion h3{margin:1.6em 0 .6em}
+.conversion p,.conversion small,.purchase-note{color:#d8c8e5;line-height:1.55;font-size:.9rem}
+.conversion .periods,.purchase-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
+.conversion .periods button,.purchase-links>*{min-height:44px;padding:10px 14px;color:#f6eaff;background:#422958;border:1px solid #806497;border-radius:5px;cursor:pointer}
+.conversion-filters,.conversion-columns,.conversion-stats{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.conversion-filters{grid-template-columns:2fr 1fr 1fr}
+.conversion-filters label{display:grid;gap:6px}
+.conversion-filters :is(select,input){color-scheme:dark;width:100%;min-height:46px;background:#151020;color:#fff;border:1px solid #614574;border-radius:6px;padding:8px;font-size:16px}
+.conversion-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.conversion-stats>div{background:#392449;padding:14px;border-top:3px solid #b693dc;overflow-wrap:anywhere}
+.conversion-stats strong{display:block;margin-top:6px;color:#ffcf87;font-size:clamp(1.12rem,2.2vw,1.55rem)}
+.conversion .stage{display:grid;grid-template-columns:1fr auto 5.5em;align-items:center;gap:6px 14px;margin:14px 0;overflow-wrap:anywhere}
+.stage span:last-of-type{text-align:right;color:#dec1fa}
+.stage>div{grid-column:1/-1;height:8px;background:#422c54;border-radius:2px}
+.stage i{display:block;height:100%;background:linear-gradient(90deg,#9870ce,#efb2ff);border-radius:2px}
+.conversion-columns p{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #523a60;padding-bottom:6px}
+.conversion-columns b{color:white}
+.checkout-dialog:has(.purchase-step){width:min(540px,calc(100vw - 20px));max-width:none;max-height:94dvh;padding:0;overflow:auto;border:0;border-radius:14px;background:#241a31;color:#fff;overscroll-behavior:contain}
+.checkout-dialog .modal.purchase-step{width:100%;max-height:none;max-width:none;background:#241a31;padding:clamp(16px,4vw,28px);overflow:visible;color:#fff;position:relative}
+.purchase-step h2{font-size:clamp(22px,5vw,32px);margin:14px 0 4px}
+.purchase-step .eyebrow{padding-right:46px}
+.purchase-step .form-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.purchase-step .form-grid label{display:grid;gap:6px}
+.purchase-step .form-grid input:not([type=checkbox]){font-size:16px;width:100%;min-height:46px}
+.purchase-step small{line-height:1.5;color:#dac9e7}
+.hold-strip{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;margin:8px 0 14px;border-block:1px dashed #8866a0}
+.hold-strip strong{color:#ffcd82;font:700 23px monospace}
+.purchase-links>*{font-size:14px;text-decoration:none;text-align:center;flex:1 1 auto}
+.reservation-result .sinpe-payment-info button,.reservation-result .proof-upload-button,.purchase-step .button{min-height:46px;white-space:normal;overflow-wrap:anywhere}
+.reservation-result .sinpe-payment-info{display:flex;flex-direction:column;gap:8px}
+@media(max-width:700px){
+ .conversion-filters,.conversion-columns{grid-template-columns:minmax(0,1fr)}
+ .conversion-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .conversion-stats>div{padding:10px;font-size:.82rem}
+ .conversion .stage{font-size:.85rem;gap:6px 8px}
+ .reservation-result{scroll-margin-top:12px;min-width:0;overflow-wrap:anywhere}
+ .purchase-step .form-grid .button{font-size:13px}
+ .checkout-dialog .modal.purchase-step{padding-bottom:max(18px,env(safe-area-inset-bottom))}
+}
+
+.purchase-help{font-size:14px;color:#e1d1ec}
+.purchase-help summary{cursor:pointer;padding-block:6px;color:#ffce86}
+.purchase-help a{color:#c8b1ff}
+@media(max-width:700px){
+ #root .reservation-result .ticket-pass .ticket-main{padding:12px;min-height:0;gap:8px}
+ #root .reservation-result .ticket-pass .ticket-person{margin:0}
+ #root .reservation-result .ticket-pass .ticket-quantity>span{font-size:28px}
+ #root .reservation-result .ticket-pass .ticket-stub{min-height:0;padding:12px}
+}
+
+.conversion-focus{background:#332044;padding:18px;margin-top:20px;border-left:4px solid #ffc77a;border-radius:4px}
+.conversion-focus h3{margin:8px 0}
+.conversion-focus strong{color:#ffcf87}
+.conversion-focus summary{cursor:pointer;font-weight:bold}
+
+.preview-strip{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 24px;padding:8px 14px;color:#ffdfa5;background:#301f42;border-bottom:1px solid #806497;text-align:center;font-weight:700;font-size:14px}
+.preview-strip button{background:#623989;border:1px solid #b294da;border-radius:5px;color:white;padding:10px 14px;min-height:44px;cursor:pointer}
+.preview-status{color:#fff;text-align:center;padding:24px}

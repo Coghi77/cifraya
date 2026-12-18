@@ -220,4 +220,18 @@ Correo inicial unificado: RESERVED explica reserva, carga pendiente y revision c
 
 - Filtro de fecha de compra por rifa: Desde/Hasta aplica a boletos, conteos, historial, ventas confirmadas y Excel. Usa Reservation.createdAt (fecha del pedido), días completos UTC-6 de Costa Rica y fin exclusivo del día siguiente. purchaseDates.ts valida fechas y rangos; limpiar restablece toda la rifa.
 
-- Embudo Meta: PackageSelected (elegir paquete), NumberSelectionStarted (generar o primer numero manual), NumbersSelected (seleccion lista), InitiateCheckout (formulario), ReservationSubmitted (envio valido) y ReservationCreated (reserva creada por API). Los nuevos eventos personalizados se deduplican por rifa y sesion de pestana, excluyen rifas de prueba/admin y no contienen datos del comprador ni numeros de boletos. No equivalen a compras ni reconstruyen el historico anterior al despliegue.
+- Embudo Meta: PackageSelected (elegir paquete), NumberSelectionStarted (solicitar sorteo aleatorio), NumbersSelected (seleccion lista), InitiateCheckout (formulario), ReservationSubmitted (envio valido) y ReservationCreated (reserva creada por API). Los nuevos eventos personalizados se deduplican por rifa y sesion de pestana, excluyen rifas de prueba/admin y no contienen datos del comprador ni numeros de boletos. No equivalen a compras ni reconstruyen el historico anterior al despliegue.
+
+- Solo asignación aleatoria en web y venta presencial. Se permite liberar o reiterar la misma propuesta para inversos. Resultados públicos sin identidad. Ventas y boletos ofrece vista compacta SOLD.
+- Eventos por pestaña y rifa: CheckoutOpened, NumberSelectionFailed, HoldExpired, ReservationFailed, ProofSelected, ProofUploaded y ProofUploadFailed. Comprobantes medidos en compra y pase de la rifa, sin seguimiento en rutas privadas.
+
+## Compra y analítica
+- Paso 1 selecciona cantidad y genera al azar sin ruta de cambios. Paso 2 abre el formulario automáticamente. FormStarted mide la primera edición. Paso 3 muestra SINPE y comprobantes después de crear la reserva. La pestaña recupera el último pase activo por rifa mediante sessionStorage. El código del pedido es privado.
+- Migración 20261218000000_conversion. Visit almacena una fila por pestaña y rifa, identificador aleatorio de navegador por 30 días, origen UTM y segmento por ancho inicial. Las etapas se acumulan sin repetir. Landing usa campaignId vacío. Usar identificadores de campaña sin información personal. Reservation.journey enlaza la sesión en compras web. Las filas previas quedan sin atribuir.
+- POST /api/visits solo acepta etapas permitidas. GET /api/admin/analytics exige sesión de administración. Fechas CR por primera visita por rifa y pedidos por creación. El estado actual de SINPE viene de PostgreSQL. El informe incluye pagos SINPE presenciales en pedidos, sin atribuirlos a sesiones web. Las visitas se estiman por navegador y pueden perderse si el almacenamiento está bloqueado.
+- PageView de CAPI opcional con META_PAGEVIEW_CAPI=true, cookie _fbp y token CAPI. Antes de activar comprobar si hay otra pasarela en Meta y comparar event_id del navegador y servidor en Eventos de prueba. No enviar URLs de pedido ni de administración. Validar el dominio en Meta por separado.
+
+## Vista privada
+- /estudio-vnova/vista-previa requiere iniciar sesión en el panel. Salir al sitio conserva la sesión en memoria y Volver al panel vuelve al estudio. Las recargas requieren autenticarse otra vez.
+- GET /api/admin/preview y /api/admin/preview/session validan el bearer. Portada de rifas activas, borradores, pausadas y finalizadas con fotos privadas. La prueba usa números locales de ejemplo, no toca inventario, pagos, correo ni analítica. Las finalizadas con resultado siguen en Ganadores.
+- Con Próximamente activo se bloquea el catálogo público y las nuevas compras. La consulta por token privado y los comprobantes de reservas existentes conservan sus reglas.

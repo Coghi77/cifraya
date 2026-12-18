@@ -146,6 +146,8 @@ model EntryNumber {
 }
 
 model Reservation {
+  journey String?
+  @@index([campaignId, journey])
   id             String            @id @default(cuid())
   orderNumber    Int               @unique @default(autoincrement())
   lookupToken    String            @unique
@@ -213,4 +215,16 @@ model EmailNotification {
   reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   @@unique([reservationId, kind])
   @@index([status, availableAt])
+}
+
+model Visit {
+  visitor String
+  session String
+  campaignId String
+  device String
+  source String
+  createdAt DateTime @default(now())
+  steps String[] @default([])
+  @@id([session, campaignId])
+  @@index([createdAt])
 }

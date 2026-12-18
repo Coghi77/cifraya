@@ -12,7 +12,7 @@ const labels: Record<string, string> = { ACTIVE: 'Pendiente de pago', PENDING_RE
 const date = (value: string) => new Date(value).toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });
 const money = (value: number) => new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 0 }).format(value);
 
-export default function OrderDetail({ renderProof }: { renderProof: (token: string, count: number, refresh: () => Promise<void>) => ReactNode }) {
+export default function OrderDetail({ renderProof }: { renderProof: (token: string, count: number, refresh: () => Promise<void>, amount:number) => ReactNode }) {
   // The secret stays in the fragment: it is never sent in the page URL or referrer.
   const [token] = useState(() => window.location.hash.slice(1));
   const [order, setOrder] = useState<Order | null>(null);
@@ -58,7 +58,7 @@ export default function OrderDetail({ renderProof }: { renderProof: (token: stri
       {order.status === 'PENDING_REVIEW' && <p>Tu comprobante está en revisión. El estado se actualiza automáticamente al resolver el pago.</p>}
       {order.status === 'CANCELLED' && <div className="order-notice"><strong>Motivo del rechazo</strong><p>{order.reviewNote || 'Consultá con administración.'}</p></div>}
       {order.status === 'EXPIRED' && <p>El pedido venció. Estos números ya no están reservados a tu nombre.</p>}
-      {['ACTIVE', 'PENDING_REVIEW'].includes(order.status) && renderProof(token, order.proofCount, refresh)}
+      {['ACTIVE', 'PENDING_REVIEW'].includes(order.status) && renderProof(token, order.proofCount, refresh, order.totalCrc)}
 
       <button className="button dark" onClick={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/pedido#${token}`); setCopied(true); } catch { setError('No se pudo copiar. Podés guardar la dirección de esta página.'); } }}>{copied ? 'Enlace copiado' : 'Copiar enlace privado'}</button>
     </section>}

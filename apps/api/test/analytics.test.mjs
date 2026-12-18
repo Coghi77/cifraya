@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {visit,filters} from '../dist/analytics.js';
+import {pagePayload} from '../dist/metaConversions.js';
+
+const example={visitor:crypto.randomUUID(),session:crypto.randomUUID(),device:'Móvil',source:'promo_1',campaignId:'demo',step:'CheckoutOpened'};
+test('browser cannot declare a sale or attach private data',()=>{
+  assert.equal(visit.safeParse(example).success,true);
+  for(const change of [{step:'Purchase'},{buyerPhone:'12345678'},{step:'ReservationCreated'},{campaignId:''},{source:'test@example.org'},{step:'Landing'}]){
+    assert.equal(visit.safeParse({...example,...change}).success,false);
+  }
+});
+test('dashboard accepts CR periods and rejects reversed or impossible dates',()=>{
+  assert.equal(filters.safeParse({dateFrom:'2026-10-12',dateTo:'2026-10-12',campaignId:'demo'}).success,true);
+  assert.equal(filters.safeParse({dateFrom:'2026-10-12',dateTo:'2026-10-01'}).success,false);
+  assert.equal(filters.safeParse({dateFrom:'2026-02-30'}).success,false);
+});
+test('CAPI uses the browser PageView id without order details',()=>{
+  const id=crypto.randomUUID();
+  const event=pagePayload(id,'/rifa/demo','fb.1.123.456','test');
+  assert.equal(event.event_id,id);
+  assert.equal(event.event_name,'PageView');
+  assert.equal(new URL(event.event_source_url).pathname,'/rifa/demo');
+  assert.deepEqual(Object.keys(event.user_data),['fbp','client_user_agent']);
+});

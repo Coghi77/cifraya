@@ -56,3 +56,22 @@ export async function sendMetaPurchase(db: PrismaClient, reservationId: string, 
   }
   log(`Meta CAPI Purchase CY-${reservation.orderNumber} failed after retries`);
 }
+
+export function pagePayload(eventId:string,path:string,fbp:string,agent:string){
+  return {event_name:'PageView',event_id:eventId,event_time:Math.floor(Date.now()/1000),
+    action_source:'website',event_source_url:new URL(path,process.env.PUBLIC_APP_URL || 'https://vnovatcg.com').href,
+    user_data:{fbp,client_user_agent:agent.slice(0,512)}};
+}
+
+// Switch on only after checking that another PageView gateway is not active.
+export async function sendPage(eventId:string,path:string,cookie:string,agent:string){
+  const fbp=cookie.match(/(?:^|;\s*)_fbp=(fb\.\d+\.\d+\.\d+)(?:;|$)/)?.[1];
+  if(!fbp || !agent || !metaConfigured() || process.env.META_PAGEVIEW_CAPI!=='true') return;
+  const data=[pagePayload(eventId,path,fbp,agent)];
+  const response=await fetch('https://graph.facebook.com/'+GRAPH_VERSION+'/'+metaPixelId()+'/events',{
+    method:'POST',signal:AbortSignal.timeout(5000),
+    headers:{Authorization:'Bearer '+process.env.META_CAPI_ACCESS_TOKEN,'Content-Type':'application/json'},
+    body:JSON.stringify({data,test_event_code:process.env.META_TEST_EVENT_CODE})
+  });
+  if(!response.ok) throw Error('PageView rejected');
+}

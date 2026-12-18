@@ -1,0 +1,94 @@
+import {useEffect,useState} from 'react';
+
+type Segment = {device:string|null; source:string|null} & Record<string,number>;
+type Data = {segments:Segment[];orders:{status:string;_count:number;_sum:{totalCrc:number}}[]};
+const stages=[
+  ['visits','Sesiones'],['viewed','Detalle de la rifa'],['package','Paquete elegido'],
+  ['assigned','Números asignados'],['checkout','Formulario abierto'],['started','Datos iniciados'],
+  ['submitted','Formulario enviado'],['reserved','Reserva creada'],['proof','Comprobante recibido'],['paid','Pago confirmado']
+];
+const losses=[
+  ['undecided','viewed','Detalle sin elegir paquete'],
+  ['noassignment','package','Paquete sin números asignados'],
+  ['stalled','assigned','Números sin abrir el formulario'],
+  ['untouched','checkout','Formulario abierto sin iniciar datos'],
+  ['unfinished','started','Datos iniciados sin reservar'],
+  ['missingproof','reserved','Reserva sin comprobante'],
+];
+const diagnostics=[
+  ['awaiting','Comprobante sin pago confirmado'],['abandoned','Formulario abierto sin reserva'],
+  ['selectedproof','Comprobante seleccionado'],['closed','Formulario cerrado'],['expired','Apartados de 5 min vencidos'],['unavailable','Fallos de asignación'],
+  ['failed','Error al reservar'],['uploaderror','Error al subir comprobante']
+];
+const states:Record<string,string>={CONFIRMED:'Confirmados',ACTIVE:'Por pagar',PENDING_REVIEW:'En revisión',CANCELLED:'Cancelados o rechazados',EXPIRED:'Vencidos'};
+const day=(ago=0)=>new Date(Date.now()-21600000-ago*86400000).toISOString().slice(0,10);
+const pct=(n:number,d:number)=>d?(100*n/d).toLocaleString('es-CR',{maximumFractionDigits:1})+' %':'—';
+
+export default function Analytics({token,raffles}:{token:string;raffles:{id:string;title:string;isTest?:boolean}[]}){
+  const [id,choose]=useState('');
+  const [from,start]=useState(day(27));
+  const [to,end]=useState(day());
+  const [refresh,update]=useState(0);
+  const [data,set]=useState<Data>();
+  const [error,fail]=useState('');
+  useEffect(()=>{
+    const abort=new AbortController();
+    set(undefined); fail('');
+    if(!from || !to || from>to){fail('Revisá las fechas del informe.');return;}
+    const q=new URLSearchParams({dateFrom:from,dateTo:to,campaignId:id});
+    fetch('/api/admin/analytics?'+q,{headers:{Authorization:'Bearer '+token},signal:abort.signal})
+      .then(async r=>{if(!r.ok) throw Error(r.status===401?'Volvé a iniciar sesión.':'No se pudo cargar el informe.');return r.json()})
+      .then(result=>{if(!abort.signal.aborted)set(result)})
+      .catch(e=>{if(!abort.signal.aborted)fail(e.message)});
+    return ()=>abort.abort();
+  },[id,from,to,token,refresh]);
+  const all=data?.segments.find(s=>!s.device&&!s.source);
+  const peak=all && losses.reduce((best,row)=>all[row[0]]>all[best[0]]?row:best);
+  const sale=data?.orders.find(o=>o.status==='CONFIRMED');
+  return <section className="conversion" aria-label="Analítica de compras">
+    <div className="eyebrow">VNOVA / ANALÍTICA</div>
+    <h2>Recorrido de compra</h2>
+    <div className="periods">{[1,7,28].map(n=><button key={n} type="button" aria-pressed={from===day(n-1)&&to===day()} onClick={()=>{start(day(n-1));end(day())}}>{n===1?'Hoy':n+' días'}</button>)}
+      <button type="button" onClick={()=>update(n=>n+1)}>Actualizar</button>
+    </div>
+    <div className="conversion-filters">
+      <label>Rifa<select value={id} onChange={e=>choose(e.target.value)}><option value="">Todas las rifas</option>
+        {raffles.filter(r=>!r.isTest).map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
+      <label>Desde<input type="date" value={from} onChange={e=>start(e.target.value)}/></label>
+      <label>Hasta<input type="date" value={to} onChange={e=>end(e.target.value)}/></label>
+    </div>
+    <p role="status">{error || (!data?'Cargando informe…':'Fechas de Costa Rica · Solo rifas reales')}</p>
+    {data && all && <>
+      <div className="conversion-stats">
+        <div>Visitantes únicos<strong>{all.visitors} </strong><small>{all.visits} sesiones</small></div>
+        <div>Conversión<strong>{pct(all.paid,all.visits)}</strong></div>
+        <div>Ventas SINPE<strong>{sale?._count||0}</strong></div>
+        <div>Ingresos SINPE<strong>₡{(sale?._sum.totalCrc||0).toLocaleString('es-CR')}</strong></div>
+      </div>
+      {peak && all[peak[0]]>0 && <div className="conversion-focus">
+        <div className="eyebrow">MAYOR DIFERENCIA EN SESIONES</div>
+        <h3>{peak[2]}</h3>
+        <strong>{all[peak[0]]} de {all[peak[1]]} · {pct(all[peak[0]],all[peak[1]])}</strong>
+        <p>Incluye recorridos en curso. Los pasos pueden superponerse si hubo varios intentos.</p>
+        <details><summary>Comparar etapas</summary>{losses.map(([key,base,label])=><p key={key}>{label} · {all[key]} de {all[base]} ({pct(all[key],all[base])})</p>)}</details>
+      </div>}
+      <h3>Sesiones por etapa</h3>
+      <p>Visitantes estimados por navegador durante 30 días. Una sesión por pestaña. Cada etapa cuenta una vez, incluso si se reintenta. El porcentaje usa el total de sesiones del período.</p>
+      {!all.visits?<p>Todavía no hay sesiones medidas en este período.</p>:stages.map(([k,label])=><div className="stage" key={k}>
+        <span>{label}</span><strong>{all[k]}</strong><span>{pct(all[k],all.visits)}</span>
+        <div><i style={{width:100*all[k]/all.visits+'%'}}/></div>
+      </div>)}
+      <div className="conversion-columns">
+        <div><h3>Fricción por sesión</h3>{diagnostics.map(([k,label])=><p key={k}>{label}<b>{all[k]}</b></p>)}</div>
+        <div><h3>Pedidos SINPE</h3>{Object.entries(states).map(([k,label])=><p key={k}>{label}<b>{data.orders.find(o=>o.status===k)?._count||0}</b></p>)}</div>
+      </div>
+      <p>Sesiones según su primera visita registrada en el período seleccionado. Una sesión puede tener varios pedidos o reintentos. Los pedidos se cuentan por fecha de creación y estado actual, incluso sin seguimiento. Los abiertos todavía pueden convertirse.</p>
+      {(['device','source'] as const).map(key=><div key={key}>
+        <h3>{key==='device'?'Dispositivo por ancho de pantalla':'Campaña o fuente de entrada'}</h3>
+        <p>Sesiones con pago / sesiones totales</p>
+        {data.segments.filter(row=>row[key]).map(row=><div className="stage" key={row[key]}><span>{row[key]}</span><strong>{row.paid} / {row.visits}</strong><span>{pct(row.paid,row.visits)}</span></div>)}
+      </div>)}
+      <small>El seguimiento empieza al publicar la actualización. Los pedidos anteriores no reconstruyen el recorrido. Usá utm_campaign con letras, números, guiones o guiones bajos para distinguir anuncios.</small>
+    </>}
+  </section>;
+}

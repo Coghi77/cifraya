@@ -3,9 +3,9 @@ import {Expand} from 'lucide-react';
 import {PrizeGallery} from './PrizePhoto';
 import type {Collection} from './CardCatalog';
 
-export default function FeaturedCards(){
+export default function FeaturedCards({previewToken}:{previewToken?:string}){
  const [collections,setCollections]=useState<Collection[]>([]);
- useEffect(()=>{const controller=new AbortController();fetch('/api/card-collections',{signal:controller.signal}).then(async response=>{if(response.ok)setCollections(await response.json());}).catch(()=>{});return()=>controller.abort();},[]);
+ useEffect(()=>{const controller=new AbortController();fetch('/api/card-collections',{headers:previewToken?{Authorization:'Bearer '+previewToken}:undefined,signal:controller.signal}).then(async response=>{if(response.ok)setCollections(await response.json());}).catch(()=>{});return()=>controller.abort();},[previewToken]);
  const picks=collections.flatMap(collection=>collection.cards.filter(card=>card.featured).map(card=>({...card,url:card.imageUrl,collection:collection.name,edition:collection.edition})));
  const [active,setActive]=useState(0);
  const [open,setOpen]=useState(false);

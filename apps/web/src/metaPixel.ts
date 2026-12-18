@@ -11,14 +11,21 @@ const tracked = (path = window.location.pathname) => !/^\/estudio-(?:vnova|cifra
 let started = false;
 let lastPage = '';
 
-function fbq(...args: unknown[]) { if (started && tracked()) window.fbq?.(...args); }
+function fbq(...args: unknown[]) { try { if (started && tracked()) window.fbq?.(...args); } catch { /* Never block checkout */ } }
 
 function pageView() {
   if (!tracked()) return;
   const page = window.location.pathname + window.location.search;
   if (page === lastPage) return;
   lastPage = page;
-  fbq('track', 'PageView');
+  const path=window.location.pathname;
+  if(!/^\/(?:ganadores|buscar-boletos|rifa\/[a-zA-Z0-9_-]+)?$/.test(path)) return;
+  const eventID=globalThis.crypto?.randomUUID?.();
+  fbq('track','PageView',{}, {eventID});
+  try { if(eventID && document.cookie.split(';').some(c=>c.trim().startsWith('_fbp='))){
+    void fetch('/api/visits',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({eventId:eventID,path})}).catch(()=>{});
+  } } catch { /* cookies unavailable */ }
 }
 
 export function startMetaPixel() {
@@ -37,7 +44,7 @@ export function startMetaPixel() {
     script.async = true; script.src = 'https://connect.facebook.net/en_US/fbevents.js';
     document.head.appendChild(script);
   }
-  window.fbq!('init', PIXEL_ID);
+  fbq('init', PIXEL_ID);
   pageView();
   // SPA navigation: App uses history.pushState and popstate.
   const push = history.pushState.bind(history);
@@ -47,6 +54,7 @@ export function startMetaPixel() {
 
 const viewed = new Set<string>();
 export function trackViewContent(raffle: { slug: string; title: string; priceCrc: number; isTest?: boolean }) {
+  if (!raffle.isTest) measure(raffle, 'ViewContent');
   if (raffle.isTest || viewed.has(raffle.slug)) return;
   viewed.add(raffle.slug);
   fbq('track', 'ViewContent', { content_ids: [raffle.slug], content_name: raffle.title, content_type: 'product', value: raffle.priceCrc, currency: CURRENCY });
@@ -54,6 +62,7 @@ export function trackViewContent(raffle: { slug: string; title: string; priceCrc
 
 export function trackInitiateCheckout(raffle: { slug: string; title: string; isTest?: boolean }, valueCrc: number, numbers: number) {
   if (raffle.isTest) return;
+  if (!trackRaffleStep('CheckoutOpened', raffle, numbers, 'random')) return;
   fbq('track', 'InitiateCheckout', { content_ids: [raffle.slug], content_name: raffle.title, content_type: 'product', value: valueCrc, currency: CURRENCY, num_items: numbers });
 }
 
@@ -69,10 +78,12 @@ export function trackPurchase(order: { orderNumber?: number; status?: string; to
 }
 
 // Funnel milestones: once per raffle and tab session; never include buyer data or ticket values.
-type FunnelStep = 'PackageSelected' | 'NumberSelectionStarted' | 'NumbersSelected' | 'ReservationSubmitted' | 'ReservationCreated';
+type FunnelStep = 'PackageSelected' | 'NumberSelectionStarted' | 'NumbersSelected' | 'ReservationSubmitted' | 'ReservationCreated' | 'ReservationFailed' | 'ProofSelected' | 'ProofUploaded' | 'ProofUploadFailed' | 'HoldExpired' | 'NumberSelectionFailed' | 'CheckoutOpened' | 'CheckoutClosed' | 'FormStarted';
 const funnelSeen = new Set<string>();
 export function trackRaffleStep(step: FunnelStep, raffle: { slug: string; isTest?: boolean }, quantity: number, mode: 'random' | 'manual') {
-  if (!started || !tracked() || raffle.isTest) return;
+  if (!tracked() || raffle.isTest) return;
+  if (!['NumberSelectionStarted','ReservationCreated','ProofUploaded'].includes(step)) measure(raffle,step);
+  if (!started) return;
   const key = `vn-funnel-${raffle.slug}-${step}`;
   if (funnelSeen.has(key)) return;
   try { if (sessionStorage.getItem(key)) return; } catch { /* use in-memory fallback */ }
@@ -80,5 +91,42 @@ export function trackRaffleStep(step: FunnelStep, raffle: { slug: string; isTest
     fbq('trackCustom', step, { content_ids: [raffle.slug], num_items: quantity, selection_mode: mode });
     funnelSeen.add(key);
     try { sessionStorage.setItem(key, '1'); } catch { /* storage may be blocked */ }
+    return true;
   } catch { /* analytics must never interrupt a purchase */ }
+}
+
+type VisitContext = { visitor:string; session:string; device:string; source:string };
+let current:VisitContext|undefined;
+export function journey(){
+  try {
+    if(current) return current;
+    const params=new URLSearchParams(location.search);
+    const tag=params.get('utm_campaign') || params.get('utm_source') || (params.has('fbclid')?'meta':'directo');
+    let visitor=crypto.randomUUID();
+    try {
+      const saved=JSON.parse(localStorage.getItem('vn-browser')||'null');
+      if(saved?.expires>Date.now()) visitor=saved.visitor;
+      else localStorage.setItem('vn-browser',JSON.stringify({visitor,expires:Date.now()+30*86400000}));
+    } catch { /* fall back to this tab */ }
+    current=JSON.parse(sessionStorage.getItem('vn-visit') || 'null') || {
+      visitor,session:crypto.randomUUID(), device:innerWidth<768?'Móvil':innerWidth<1024?'Tableta':'Escritorio',
+      source:/^[a-zA-Z0-9_-]{1,64}$/.test(tag)?tag:'otra'
+    };
+    sessionStorage.setItem('vn-visit',JSON.stringify(current));
+  } catch { /* storage can be disabled */ }
+  return current;
+}
+
+const recorded=new Set<string>();
+export function measure(raffle:{slug:string;id?:string}|null,step:string){
+  try {
+    if(!tracked() || (raffle && !raffle.id)) return;
+    const ctx=journey();
+    const key=(raffle?.id || '')+':'+step;
+    if(!ctx || recorded.has(key)) return;
+    recorded.add(key);
+    void fetch('/api/visits',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+      body:JSON.stringify({...ctx,campaignId:raffle?.id || '',step})})
+      .then(r=>{if(!r.ok) recorded.delete(key)}).catch(()=>recorded.delete(key));
+  }catch { /* analytics unavailable */ }
 }
