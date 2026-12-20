@@ -20,8 +20,8 @@ export async function pixelStats(from:Date,to:Date,source:'WEB_ONLY'|'SERVER_ONL
       if(!response.ok){
         const code=Number(json?.error?.code)||response.status;
         const reason=String(json?.error?.message);
-        const field=['event_source','start_time','end_time','limit','aggregation','ads_read','ads_management','permission','unsupported get'].find(k=>reason.toLowerCase().includes(k));
-        return {error:[10,190,200,294].includes(code)||/permission|ads_read|ads_management/i.test(reason)?'permission':'unavailable',diagnostic:[code,field].filter(Boolean).join(' ')};
+        const field=['unsupported get','object with id','does not have permission','event_source','start_time','end_time','limit','aggregation','ads_read','ads_management','permission','unsupported get'].find(k=>reason.toLowerCase().includes(k));
+        return {error:[10,190,200,294].includes(code)||/permission|ads_read|ads_management/i.test(reason)?'permission':'unavailable',diagnostic:[code,Number(json?.error?.error_subcode)||undefined,field].filter(Boolean).join(' ')};
       }
       const {data,paging}=result.parse(json);
       for(const hour of data){
@@ -51,5 +51,21 @@ export async function metaReport(from:Date,to:Date){
   const pixel=process.env.META_PIXEL_ID || '1616494973611926';
   if(!token || !/^\d+$/.test(pixel)) return {error:'missing'};
   const [web,server]=await Promise.all([pixelStats(from,to,'WEB_ONLY',token,pixel),pixelStats(from,to,'SERVER_ONLY',token,pixel)]);
+  if(web.error==='permission' && server.error==='permission'){
+    // Distinguish missing scopes from missing asset assignments without logging credentials.
+    const inspect=async(path:string)=>{
+      try{
+        const response=await fetch('https://graph.facebook.com/v25.0/'+path,{
+          headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(4500)
+        });
+        const json=await response.json();
+        if(!response.ok) return Number(json.error?.code)||response.status;
+        if(path==='me/permissions') return Array.isArray(json.data) && json.data.some((s:{permission:string;status:string})=>s.permission==='ads_read'&&s.status==='granted');
+        return json.id===pixel;
+      }catch{return null}
+    };
+    const [readScope,pixelVisible]=await Promise.all([inspect('me/permissions'),inspect(pixel+'?fields=id')]);
+    return {web,server,pixel,access:{readScope,pixelVisible,dedicated:Boolean(process.env.META_STATS_ACCESS_TOKEN)}};
+  }
   return {web,server,pixel};
 }
