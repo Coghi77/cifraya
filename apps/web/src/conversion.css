@@ -74,3 +74,51 @@
  .pixel-row span{text-align:left}
  .pixel-row span:before{content:attr(data-label);display:block;color:#cfbedc;font-size:.78rem}
 }
+
+/* Panel de métricas */
+.conversion{max-width:1180px;background:#181222f5;font-variant-numeric:tabular-nums;--sky:#78caff;--mint:#58dfc4;--orchid:#c19aff;--gold:#ffca80}
+.conversion .periods{gap:6px}
+.conversion .periods button{border-radius:9px;background:#2a2039;border-color:#483758;font:600 14px system-ui;padding:8px 13px}
+.conversion .periods button[aria-pressed=true]{color:#170f27;background:#c8afff}
+.conversion .periods button:last-child{margin-left:auto}
+.conversion-filters:has(label:only-child){grid-template-columns:1fr}
+.conversion-filters:has(label:nth-child(2):last-child){grid-template-columns:1fr 1fr}
+.conversion-stats>div,.metric-panel,.conversion-columns>div,.pixel-list{background:#241c32;border:1px solid #413451;border-radius:14px;padding:clamp(12px,2vw,22px)}
+.conversion-stats>div,.order-mix i,.conversion-columns>div:last-child p{--tone:var(--sky)}
+.conversion-stats>div:nth-child(2),.order-mix i:first-child,.conversion-columns>div:last-child p:nth-of-type(1){--tone:var(--mint)}
+.conversion-stats>div:nth-child(3),.order-mix i:nth-child(3),.conversion-columns>div:last-child p:nth-of-type(3){--tone:var(--orchid)}
+.conversion-stats>div:nth-child(4),.order-mix i:last-child,.conversion-columns>div:last-child p:nth-of-type(5){--tone:var(--gold)}
+.order-mix i:nth-child(4),.conversion-columns>div:last-child p:nth-of-type(4){--tone:#ff90a6}
+.conversion-stats>div{background:linear-gradient(120deg,color-mix(in srgb,var(--tone) 10%,#241c32),#241c32);color:#eee6fb;font-size:.9rem}
+.conversion-stats>div:before,.trend-info span:before,.conversion-columns>div:last-child p:before{content:'';display:inline-block;background:var(--tone);width:9px;height:9px;border-radius:50%;margin-right:7px;flex:none}
+.conversion-stats strong{color:var(--tone);font-size:clamp(1.35rem,3vw,2.15rem);letter-spacing:-.04em;margin-top:12px}
+.metric-panel,.conversion-columns{margin-top:18px}
+.conversion :is(.metric-panel,.conversion-columns) h3{margin:0 0 12px;font-size:1.15rem}
+.conversion-columns>div:last-child p{align-items:center;gap:3px}
+.conversion-columns b{margin-left:auto}
+.order-mix{display:flex;height:14px;border-radius:6px;overflow:hidden;margin:14px 0}
+.order-mix i{background:var(--tone)}
+.trend-head,.trend-info,.trend-axis{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+.trend-head select{font:16px system-ui;color:white;max-width:100%;padding:10px;background:#181222;border:1px solid #65537c;border-radius:8px}
+.trend-info{justify-content:flex-start;color:#e1d8ee;margin:14px 0;font-size:.87rem;--tone:var(--sky)}
+.trend-info span:last-child{--tone:var(--mint)}
+.trend-plot{display:flex;height:190px;background:repeating-linear-gradient(to top,#483958 0 1px,transparent 1px 25%)}
+.conversion .trend-plot button{display:flex;align-items:end;justify-content:center;flex:1;height:100%;padding:0;border:none;background:transparent;cursor:pointer;box-shadow:none;clip-path:none}
+.conversion .trend-plot button[aria-pressed=true]{background:#ffffff0e;outline:1px dashed #9986b6}
+.trend-plot i{background:var(--sky);width:40%;max-width:36px;border-radius:4px 4px 0 0}
+.trend-plot i+i{background:var(--mint)}
+.trend-axis{font-size:.8rem;color:#cec1df;margin-top:9px}
+.pixel-row span[data-label]{padding-bottom:9px;background:linear-gradient(var(--sky),var(--sky)) right bottom no-repeat}
+.pixel-row span[data-label=Servidor]{background-image:linear-gradient(var(--mint),var(--mint))}
+.pixel-row span[data-label=Sesiones]{background:none}
+.pixel-row:last-child{border:none}
+@media(max-width:650px){
+ .conversion .periods button{flex:1 1 26%;padding:6px}
+ .conversion-stats>div{font-size:.78rem;padding:10px}
+ .pixel-row span[data-label]{background-position:left bottom}
+ .trend-info b{width:100%}
+ .trend-head select{width:100%}
+ .conversion-filters:has(label:nth-child(2):last-child){gap:6px}
+ .conversion-filters input[type=date]{padding:3px;font-size:14px}
+}
+@media(max-width:390px){.conversion-filters:has(label:nth-child(2):last-child){grid-template-columns:1fr}}

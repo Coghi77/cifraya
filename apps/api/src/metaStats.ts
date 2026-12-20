@@ -12,6 +12,7 @@ export async function pixelStats(from:Date,to:Date,source:'WEB_ONLY'|'SERVER_ONL
   url.search=new URLSearchParams({aggregation:'event',event_source:source,
     start_time:String(Math.floor(+from/1000)),end_time:String(Math.floor(+to/1000)),limit:'1000'}).toString();
   const events=new Map<string,number>();
+  const hourly=new Map<number,Map<string,number>>();
   const signal=AbortSignal.timeout(12000);
   try{
     for(let page=0;page<20;page++){
@@ -28,13 +29,17 @@ export async function pixelStats(from:Date,to:Date,source:'WEB_ONLY'|'SERVER_ONL
         const time=/^\d+$/.test(String(hour.start_time))?Number(hour.start_time)*1000:Date.parse(String(hour.start_time));
         if(!Number.isFinite(time)) throw Error();
         if(time<+from || time>=+to) continue;
+        const bucket=hourly.get(time)??new Map<string,number>();
+        hourly.set(time,bucket);
         for(const item of hour.data){
           const name=item.event || item.value;
           if(!name) throw Error();
+          bucket.set(name,(bucket.get(name)??0)+item.count);
           events.set(name,(events.get(name)??0)+item.count);
         }
       }
-      if(!paging?.next) return {counts:Object.fromEntries(events)};
+      if(!paging?.next) return {counts:Object.fromEntries(events),
+        hourly:Array.from(hourly,([time,values])=>({time,counts:Object.fromEntries(values)}))};
       const cursor=paging.cursors?.after;
       if(!cursor || cursor===url.searchParams.get('after')) break;
       url.searchParams.set('after',cursor);

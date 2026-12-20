@@ -19,7 +19,10 @@ test('reads hourly stats only within the local day and follows cursors on Meta o
      {start_time:'2026-12-02T06:00Z',data:[{value:'Purchase',count:7}]}
    ],paging:{next:'https://example.org',cursors:{after:'next'}}});
  });
- assert.deepEqual(await run(),{counts:{Purchase:3,Custom:5}});
+ assert.deepEqual(await run(),{counts:{Purchase:3,Custom:5},hourly:[
+   {time:Date.parse("2026-12-01T06:00Z"),counts:{Purchase:2,Custom:5}},
+   {time:Date.parse("2026-12-01T07:00Z"),counts:{Purchase:1}}
+ ]});
 });
 test('denied token never exposes Graph response',async t=>{
  t.mock.method(globalThis,'fetch',async()=>Response.json({error:{code:190,message:'secret-test'}},{status:400}));
