@@ -15,7 +15,7 @@ test('reads hourly stats only within the local day and follows cursors on Meta o
      return Response.json({data:[{start_time:'2026-12-01T07:00Z',data:[{event:'Purchase',count:1}]}]});
    }
    return Response.json({data:[
-     {start_time:'2026-12-01T06:00Z',data:[{value:'Purchase',count:2},{value:'Custom',count:5}]},
+     {start_time:'2026-12-01T06:00Z',data:[{value:'Purchase',count:'2'},{value:'Custom',count:5}]},
      {start_time:'2026-12-02T06:00Z',data:[{value:'Purchase',count:7}]}
    ],paging:{next:'https://example.org',cursors:{after:'next'}}});
  });
@@ -23,9 +23,9 @@ test('reads hourly stats only within the local day and follows cursors on Meta o
 });
 test('denied token never exposes Graph response',async t=>{
  t.mock.method(globalThis,'fetch',async()=>Response.json({error:{code:190,message:'secret-test'}},{status:400}));
- assert.deepEqual(await run(),{error:'permission'});
+ assert.deepEqual(await run(),{error:'permission',diagnostic:'190'});
 });
 test('partial stats are unavailable instead of zero',async t=>{
  t.mock.method(globalThis,'fetch',async()=>Response.json({data:[],paging:{next:'more'}}));
- assert.deepEqual(await run(),{error:'unavailable'});
+ assert.deepEqual(await run(),{error:'unavailable',diagnostic:'pagination'});
 });

@@ -2,8 +2,8 @@ import {z} from 'zod';
 
 const result=z.object({
   data:z.array(z.object({
-    start_time:z.string(),
-    data:z.array(z.object({event:z.string().optional(),value:z.string().optional(),count:z.number().int().nonnegative()}))
+    start_time:z.union([z.string(),z.number()]),
+    data:z.array(z.object({event:z.string().optional(),value:z.string().optional(),count:z.union([z.number(),z.string().regex(/^\d+$/)]).transform(Number).pipe(z.number().int().nonnegative())}))
   })),
   paging:z.object({next:z.string().optional(),cursors:z.object({after:z.string().optional()}).optional()}).optional()
 });
@@ -17,10 +17,15 @@ export async function pixelStats(from:Date,to:Date,source:'WEB_ONLY'|'SERVER_ONL
     for(let page=0;page<20;page++){
       const response=await fetch(url,{headers:{Authorization:'Bearer '+token},signal,redirect:'error'});
       const json=await response.json();
-      if(!response.ok) return {error:[10,190,200,294].includes(json?.error?.code)?'permission':'unavailable'};
+      if(!response.ok){
+        const code=Number(json?.error?.code)||response.status;
+        const reason=String(json?.error?.message);
+        const field=['event_source','start_time','end_time','limit','aggregation','ads_read','ads_management','permission','unsupported get'].find(k=>reason.toLowerCase().includes(k));
+        return {error:[10,190,200,294].includes(code)||/permission|ads_read|ads_management/i.test(reason)?'permission':'unavailable',diagnostic:[code,field].filter(Boolean).join(' ')};
+      }
       const {data,paging}=result.parse(json);
       for(const hour of data){
-        const time=Date.parse(hour.start_time);
+        const time=/^\d+$/.test(String(hour.start_time))?Number(hour.start_time)*1000:Date.parse(String(hour.start_time));
         if(!Number.isFinite(time)) throw Error();
         if(time<+from || time>=+to) continue;
         for(const item of hour.data){
@@ -34,8 +39,11 @@ export async function pixelStats(from:Date,to:Date,source:'WEB_ONLY'|'SERVER_ONL
       if(!cursor || cursor===url.searchParams.get('after')) break;
       url.searchParams.set('after',cursor);
     }
-  }catch{ /* Never return Graph payloads, credentials or partial totals. */ }
-  return {error:'unavailable'};
+  }catch(e){
+    const diagnostic=e instanceof z.ZodError?'format '+e.issues[0].path.join('.'):signal.aborted?'timeout':'response';
+    return {error:'unavailable',diagnostic};
+  }
+  return {error:'unavailable',diagnostic:'pagination'};
 }
 
 export async function metaReport(from:Date,to:Date){
