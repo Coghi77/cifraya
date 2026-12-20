@@ -1,4 +1,5 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useId,useRef} from 'react';
+import {Check,ChevronDown,Search,SlidersHorizontal} from 'lucide-react';
 
 const catalog=[
  ['PageView','Página vista','visits'],['ViewContent','Detalle de la rifa','viewed'],
@@ -16,6 +17,61 @@ type Report={web?:Channel;server?:Channel;pixel?:string;error?:string};
 const fmt=(n?:number)=>n==null?'—':n.toLocaleString('es-CR');
 const total=(c?:Channel)=>c?.counts?Object.values(c.counts).reduce((a,b)=>a+b,0):undefined;
 const count=(c:Channel|undefined,key:string)=>c?.counts?Object.prototype.hasOwnProperty.call(c.counts,key)?c.counts[key]:0:undefined;
+
+function EventPicker({options,value,onChange}:{options:string[][];value:string;onChange:(value:string)=>void}){
+ const id=useId();
+ const input=useRef<HTMLInputElement>(null);
+ const root=useRef<HTMLDivElement>(null);
+ const [open,setOpen]=useState(false);
+ const [query,search]=useState('');
+ const [active,setActive]=useState(0);
+ const items=[['','Todos los eventos'],...options.map(([key,label])=>[key,label==='Otro evento'?key:label])];
+ const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const matches=items.filter(row=>normalize(row.join(' ')).includes(normalize(query.trim())));
+ const selected=items.find(row=>row[0]===value)?.[1]??items[0][1];
+ function show(){
+   search('');setActive(Math.max(0,items.findIndex(row=>row[0]===value)));setOpen(true);
+ }
+ function choose(key:string){
+   onChange(key);setOpen(false);input.current?.focus();
+ }
+ useEffect(()=>{
+   if(!open)return;
+   const close=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setOpen(false)};
+   document.addEventListener('pointerdown',close);
+   return ()=>document.removeEventListener('pointerdown',close);
+ },[open]);
+ useEffect(()=>{
+   if(open)document.getElementById(id+'-'+active)?.scrollIntoView({block:'nearest'});
+ },[open,active,query,id]);
+ return <div className="event-picker" ref={root}>
+   {open?<Search size={17}/>:<SlidersHorizontal size={17}/>}
+   <input ref={input} role="combobox" aria-label="Evento del gráfico" autoComplete="off"
+     aria-expanded={open} aria-controls={open?id:undefined} aria-autocomplete="list"
+     aria-activedescendant={open&&matches[active]?id+'-'+active:undefined}
+     placeholder="Buscar evento…" value={open?query:selected}
+     onClick={()=>{if(!open)show()}} onBlur={()=>setOpen(false)}
+     onFocus={e=>e.target.select()}
+     onChange={e=>{search(e.target.value);setActive(0);setOpen(true)}}
+     onKeyDown={e=>{
+       if(e.key==='Escape'){setOpen(false);input.current?.select();return}
+       if(!['Enter','ArrowUp','ArrowDown'].includes(e.key))return;
+       e.preventDefault();
+       if(!open){show();return}
+       if(!matches.length)return;
+       if(e.key==='Enter')choose(matches[active][0]);
+       else setActive((active+matches.length+(e.key==='ArrowDown'?1:-1))%matches.length);
+     }}/>
+   <ChevronDown size={18}/>
+   {open&&<div id={id} role="listbox" aria-label="Eventos" className="event-options" onMouseDown={e=>e.preventDefault()}>
+     {matches.map(([key,label],i)=><div key={key} role="option" id={id+'-'+i} aria-selected={key===value}
+       className={i===active?'highlight':''} onClick={()=>choose(key)}>
+       <span>{label}</span>{key===value&&<Check size={17}/>}
+     </div>)}
+     {!matches.length&&<div role="status">Sin coincidencias</div>}
+   </div>}
+ </div>
+}
 
 function Trend({web,server,from,to,options}:{web?:Channel;server?:Channel;from:string;to:string;options:string[][]}){
  const [event,pick]=useState('');
@@ -41,10 +97,7 @@ function Trend({web,server,from,to,options}:{web?:Channel;server?:Channel;from:s
  const describe=(i:number)=>['Navegador','Servidor'].map((name,j)=>name+' '+fmt(series[j]?.[i])).join(' · ');
  return <div className="metric-panel">
    <div className="trend-head"><h3>Eventos por {hourly?'hora':'día'}</h3>
-     <select aria-label="Evento del gráfico" value={event} onChange={e=>pick(e.target.value)}>
-       <option value="">Todos los eventos</option>
-       {options.map(([key,title])=><option key={key} value={key}>{title==='Otro evento'?key:title}</option>)}
-     </select>
+     <EventPicker options={options} value={event} onChange={pick}/>
    </div>
    <div className="trend-info"><b>{label(active)}</b><span>Navegador {fmt(series[0]?.[active])}</span><span>Servidor {fmt(series[1]?.[active])}</span></div>
    <div className="trend-plot">{Array.from({length:size},(_,i)=>
