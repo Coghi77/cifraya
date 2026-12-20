@@ -15,7 +15,7 @@ import StickerPicker from './StickerPicker';
 import BrandSelect, { numberCountOptions } from './BrandSelect';
 const OrderDetail = lazy(() => import('./OrderDetail'));
 import { startRealtime } from './realtime';
-import { journey, measure, trackRaffleStep, trackInitiateCheckout, trackPurchase, trackViewContent } from './metaPixel';
+import { journey, measurePublicVisit, trackRaffleStep, trackInitiateCheckout, trackPurchase, trackViewContent } from './metaPixel';
 import PrizeEditor from './PrizeEditor';
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { ChartNoAxesColumn, ArrowRight, ChevronLeft, Clock3, Copy, LockKeyhole, Plus, Search, ShieldCheck, Sparkles, Ticket, Trophy, X } from 'lucide-react';
@@ -356,7 +356,9 @@ export default function App({preview}:{preview?:Preview}) {
   useEffect(()=>{
     if(preview && raffle) setRaffle(preview.raffles.find(item=>item.id===raffle.id) ?? raffle);
   },[preview?.raffles,raffle?.id]);
-  useEffect(()=>{if(view==='home' && comingSoon===false) measure(null,'Landing')},[view,comingSoon]);
+  useEffect(()=>{
+    if(!preview && view!=='admin' && view!=='order') measurePublicVisit(comingSoon);
+  },[view,comingSoon,preview]);
 
   useEffect(() => {
     if(preview)return;

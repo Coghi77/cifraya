@@ -111,13 +111,22 @@ export function journey(){
       if(saved?.expires>Date.now()) visitor=saved.visitor;
       else localStorage.setItem('vn-browser',JSON.stringify({visitor,expires:Date.now()+30*86400000}));
     } catch { /* fall back to this tab */ }
-    current=JSON.parse(sessionStorage.getItem('vn-visit') || 'null') || {
+    try {
+      const saved=JSON.parse(sessionStorage.getItem('vn-visit') || 'null');
+      if(saved?.session && saved.visitor && saved.device && saved.source) return current=saved;
+    } catch { /* keep an in-memory session when storage is blocked */ }
+    current={
       visitor,session:crypto.randomUUID(), device:innerWidth<768?'Móvil':innerWidth<1024?'Tableta':'Escritorio',
       source:/^[a-zA-Z0-9_-]{1,64}$/.test(tag)?tag:'otra'
     };
     sessionStorage.setItem('vn-visit',JSON.stringify(current));
   } catch { /* storage can be disabled */ }
   return current;
+}
+
+export function measurePublicVisit(comingSoon:boolean|null){
+  if(comingSoon===null || !/^\/(?:ganadores|buscar-boletos|rifa\/[a-zA-Z0-9_-]+)?\/?$/.test(window.location.pathname)) return;
+  measure(null,comingSoon?'ComingSoon':'Landing');
 }
 
 const recorded=new Set<string>();

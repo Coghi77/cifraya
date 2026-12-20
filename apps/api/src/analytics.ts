@@ -7,10 +7,10 @@ export const context = z.object({
   source:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 }).strict();
 export const visit = context.extend({
-  campaignId:z.string().max(80), step:z.enum(['Landing','NumberSelectionStarted','ViewContent','PackageSelected','NumbersSelected',
+  campaignId:z.string().max(80), step:z.enum(['ComingSoon','Landing','NumberSelectionStarted','ViewContent','PackageSelected','NumbersSelected',
     'CheckoutOpened','HoldExpired','ReservationSubmitted','ReservationFailed','ProofSelected',
     'ProofUploadFailed','NumberSelectionFailed','CheckoutClosed','FormStarted'])
-}).refine(v=>Boolean(v.campaignId) === (v.step!=='Landing'));
+}).refine(v=>Boolean(v.campaignId) === (v.step!=='Landing' && v.step!=='ComingSoon'));
 
 export async function record(db:PrismaClient,v:z.infer<typeof visit>){
   await db.$executeRaw`
@@ -32,6 +32,8 @@ export async function report(db:PrismaClient,input:z.infer<typeof filters>){
     db.$queryRaw`
       WITH sessions AS (
         SELECT MIN(v.visitor) visitor,v.session,v.device,v.source,
+          bool_or('ComingSoon'=ANY(v.steps)) coming,
+          bool_or('Landing'=ANY(v.steps) OR v."campaignId"<>'') opened,
           bool_or('NumberSelectionStarted'=ANY(v.steps)) selecting,
           bool_or('ViewContent'=ANY(v.steps)) viewed,
           bool_or('PackageSelected'=ANY(v.steps)) package,
@@ -54,6 +56,8 @@ export async function report(db:PrismaClient,input:z.infer<typeof filters>){
         GROUP BY v.session,v.device,v.source
       )
       SELECT device,source,count(DISTINCT visitor)::int visitors,count(*)::int visits,
+      count(*) FILTER(WHERE coming AND NOT opened)::int "closedOnly",
+      count(*) FILTER(WHERE opened)::int eligible,
       count(*) FILTER(WHERE selecting)::int selecting,count(*) FILTER(WHERE viewed)::int viewed,count(*) FILTER(WHERE package)::int package,
       count(*) FILTER(WHERE assigned)::int assigned,count(*) FILTER(WHERE checkout)::int checkout,
       count(*) FILTER(WHERE started)::int started,count(*) FILTER(WHERE submitted)::int submitted,count(*) FILTER(WHERE reserved)::int reserved,

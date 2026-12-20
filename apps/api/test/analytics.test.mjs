@@ -32,3 +32,10 @@ test('CAPI purchase identifier and value agree with the browser for order 42',as
   assert.equal(payload.custom_data.value,2000);
   assert.equal(payload.custom_data.currency,'CRC');
 });
+
+test('closed and open visits use the site scope only',()=>{
+ for(const step of ['ComingSoon','Landing']){
+   assert.equal(visit.safeParse({...example,step,campaignId:''}).success,true);
+   assert.equal(visit.safeParse({...example,step}).success,false);
+ }
+});

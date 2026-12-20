@@ -94,7 +94,7 @@ export default function EventReport({token,from,to,refresh,all}:{
   <div className="conversion-stats">
    <div>Eventos del navegador<strong>{fmt(total(web))}</strong></div>
    <div>Eventos del servidor<strong>{fmt(total(server))}</strong></div>
-   <div>Sesiones del sitio<strong>{fmt(all?.visits)}</strong></div>
+   <div>Sesiones del sitio<strong>{fmt(all?.visits)}</strong>{!!all?.closedOnly && <small>{fmt(all.closedOnly)} solo en «Próximamente»</small>}</div>
    <div>Sesiones con pago<strong>{fmt(all?.paid)}</strong></div>
   </div>
   <p role="status">{!data?'Consultando Meta…':error?messages[error]||messages.unavailable:'Píxel '+data.pixel+' · Todos los dominios'}</p>

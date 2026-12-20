@@ -4,7 +4,7 @@ import {useEffect,useState} from 'react';
 type Segment = {device:string|null; source:string|null} & Record<string,number>;
 type Data = {segments:Segment[];orders:{status:string;_count:number;_sum:{totalCrc:number}}[]};
 const stages=[
-  ['visits','Sesiones'],['viewed','Detalle de la rifa'],['package','Paquete elegido'],
+  ['eligible','Sitio abierto'],['viewed','Detalle de la rifa'],['package','Paquete elegido'],
   ['assigned','Números asignados'],['checkout','Formulario abierto'],['started','Datos iniciados'],
   ['submitted','Formulario enviado'],['reserved','Reserva creada'],['proof','Comprobante recibido'],['paid','Pago confirmado']
 ];
@@ -76,10 +76,11 @@ export default function Analytics({token,raffles,events}:{events?:boolean;token:
     {!events && data && all && <>
       <div className="conversion-stats">
         <div>Visitantes únicos<strong>{all.visitors} </strong><small>{all.visits} sesiones</small></div>
-        <div>Conversión<strong>{pct(all.paid,all.visits)}</strong></div>
+        <div>Conversión<strong>{pct(all.paid,all.eligible)}</strong></div>
         <div>Ventas SINPE<strong>{sale?._count||0}</strong></div>
         <div>Ingresos SINPE<strong>₡{(sale?._sum.totalCrc||0).toLocaleString('es-CR')}</strong></div>
       </div>
+      {all.closedOnly>0 && <p>{all.closedOnly} sesiones solo vieron «Próximamente». Se excluyen de la conversión y del recorrido de compra.</p>}
       {peak && all[peak[0]]>0 && <div className="conversion-focus">
         <div className="eyebrow">MAYOR DIFERENCIA EN SESIONES</div>
         <h3>{peak[2]}</h3>
@@ -88,10 +89,10 @@ export default function Analytics({token,raffles,events}:{events?:boolean;token:
         <details><summary>Comparar etapas</summary>{losses.map(([key,base,label])=><p key={key}>{label} · {all[key]} de {all[base]} ({pct(all[key],all[base])})</p>)}</details>
       </div>}
       <div className="metric-panel"><h3>Sesiones por etapa</h3>
-      <p>Visitantes estimados por navegador durante 30 días. Una sesión por pestaña. Cada etapa cuenta una vez, incluso si se reintenta. El porcentaje usa el total de sesiones del período.</p>
-      {!all.visits?<p>Todavía no hay sesiones medidas en este período.</p>:stages.map(([k,label])=><div className="stage" key={k}>
-        <span>{label}</span><strong>{all[k]}</strong><span>{pct(all[k],all.visits)}</span>
-        <div><i style={{width:100*all[k]/all.visits+'%'}}/></div>
+      <p>Visitantes estimados por navegador durante 30 días. Una sesión por pestaña. Cada etapa cuenta una vez, incluso si se reintenta. Los porcentajes usan las sesiones con el sitio abierto.</p>
+      {!all.eligible?<p>Sin sesiones con el sitio abierto en este período.</p>:stages.map(([k,label])=><div className="stage" key={k}>
+        <span>{label}</span><strong>{all[k]}</strong><span>{pct(all[k],all.eligible)}</span>
+        <div><i style={{width:100*all[k]/all.eligible+'%'}}/></div>
       </div>)}
       </div>
       <div className="conversion-columns">
@@ -101,8 +102,8 @@ export default function Analytics({token,raffles,events}:{events?:boolean;token:
       <p>Sesiones según su primera visita registrada en el período seleccionado. Una sesión puede tener varios pedidos o reintentos. Los pedidos se cuentan por fecha de creación y estado actual, incluso sin seguimiento. Los abiertos todavía pueden convertirse.</p>
       {(['device','source'] as const).map(key=><div key={key}>
         <h3>{key==='device'?'Dispositivo por ancho de pantalla':'Campaña o fuente de entrada'}</h3>
-        <p>Sesiones con pago / sesiones totales</p>
-        {data.segments.filter(row=>row[key]).map(row=><div className="stage" key={row[key]}><span>{row[key]}</span><strong>{row.paid} / {row.visits}</strong><span>{pct(row.paid,row.visits)}</span></div>)}
+        <p>Sesiones con pago / sitio abierto / total</p>
+        {data.segments.filter(row=>row[key]).map(row=><div className="stage" key={row[key]}><span>{row[key]}</span><strong>{row.paid} / {row.eligible} / {row.visits}</strong><span>{pct(row.paid,row.eligible)}</span></div>)}
       </div>)}
       <small>El seguimiento empieza al publicar la actualización. Los pedidos anteriores no reconstruyen el recorrido. Usá utm_campaign con letras, números, guiones o guiones bajos para distinguir anuncios.</small>
     </>}

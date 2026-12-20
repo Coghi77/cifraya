@@ -92,3 +92,27 @@ test('ViewContent fires once per raffle and excludes test mode',()=>{
   context.exports.trackViewContent(raffle);context.exports.trackViewContent(raffle);
   assert.equal(calls.filter(c=>c[1]==='ViewContent').length,1);
 });
+
+test('public visits include closed pages once, survive blocked storage and exclude private paths',async()=>{
+ const {context,calls}=setup();
+ const posts=[];
+ Object.assign(context,{crypto,URLSearchParams,innerWidth:360,location:context.window.location,
+   sessionStorage:{getItem(){throw Error()},setItem(){throw Error()}},
+   fetch:async(url,options)=>{posts.push(JSON.parse(options.body));return {ok:true}}});
+ const visit=context.exports.measurePublicVisit;
+ const before=calls.length;
+ for(const path of ['/estudio-vnova','/estudio-vnova/vista-previa','/pedido','/unknown']){
+   context.location.pathname=path;
+   visit(true);visit(false);
+ }
+ assert.equal(posts.length,0);
+ for(const path of ['/','/ganadores','/buscar-boletos','/rifa/test']){
+   context.location.pathname=path;
+   visit(null);visit(true);
+ }
+ visit(false);visit(false);
+ assert.deepEqual(posts.map(p=>p.step),['ComingSoon','Landing']);
+ assert.equal(posts[0].session,posts[1].session);
+ assert.equal(posts[0].device,'Móvil');
+ assert.equal(calls.length,before);
+});
