@@ -144,3 +144,30 @@
 .event-options [aria-selected=true]{background:#563575;color:#fff;font-weight:700}
 .event-options svg{color:#dec0ff;flex:none}
 @media(max-width:650px){.event-picker{width:100%}}
+
+.report-tools{padding:clamp(10px,2vw,18px);background:#241b32;border:1px solid #463658;border-radius:16px}
+#root .report-tools .periods{margin:0 0 16px}
+#root .report-tools .periods button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid #59446f;background:#302240;color:#eadcfb;border-radius:10px;cursor:pointer}
+#root .report-tools .periods button:hover{border-color:#c6a3f3}
+#root .report-tools .periods button[aria-pressed=true]{color:#20142f;background:#cfb1ff;border-color:#cfb1ff}
+#root .report-tools .periods button:last-child{color:#e3d0ff;background:#493360}
+.conversion-filters :is(label,.raffle-filter)>span{display:flex;align-items:center;gap:7px;color:#e1cff4;font-size:14px;font-weight:600}
+.conversion-filters svg{color:#c5a0f0;flex-shrink:0}
+.raffle-filter{display:grid;gap:6px}
+#root .conversion .conversion-filters :is(input,.brand-select-trigger){background:#171021;border:1px solid #664e82;border-radius:10px;min-height:48px;color:#faf5ff;padding:10px 12px;font:500 16px system-ui}
+#root .conversion .conversion-filters :is(input,.brand-select-trigger):focus-visible{outline:2px solid #c4a1f4;outline-offset:2px}
+#root .conversion .brand-select-menu{border:1px solid #73588d;background:#231932;scrollbar-color:#8962ad transparent;scrollbar-width:thin}
+#root .conversion .brand-select-menu [role=option]{font:500 15px system-ui;min-height:44px;overflow-wrap:anywhere}
+#root .conversion .brand-select-trigger[aria-expanded=true]{box-shadow:0 0 0 2px #b68de7}
+.report-empty{display:flex;align-items:center;gap:12px;background:#1b1426;border:1px dashed #634c7c;color:#dfceee;border-radius:10px;padding:16px;line-height:1.5}
+.report-empty svg{flex-shrink:0;color:#c3a2eb}
+.conversion .conversion-columns>div,.conversion .metric-panel{margin-bottom:14px}
+.conversion .conversion-columns p{align-items:center}
+#root .admin-shell .studio-navigation{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:850px){#root .admin-shell .studio-navigation{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){
+ #root .report-tools .periods button{padding:5px 2px;font-size:13px}
+ #root .report-tools .periods button:last-child svg{display:none}
+ .report-tools .conversion-filters:has(label:nth-child(2):last-child){grid-template-columns:1fr}
+}
+@media(max-width:540px){#root .admin-shell .studio-navigation{grid-template-columns:1fr}}

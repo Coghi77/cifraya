@@ -155,7 +155,7 @@ export default function EventReport({token,from,to,refresh,all}:{
   <Trend key={from+to} options={options} web={web} server={server} from={from} to={to}/>
   <h3>Rendimiento por evento</h3>
   <p>Una acción puede llegar por ambos canales. No sumés las columnas. El guion indica que falta el dato.</p>
-  <div className="conversion-filters"><label>Buscar evento<input type="search" placeholder="Ej. Compra o Purchase" value={search} onChange={e=>find(e.target.value)}/></label></div>
+  <div className="conversion-filters"><label><span><Search size={15}/> Buscar evento</span><input type="search" placeholder="Ej. Pago confirmado o Purchase" value={search} onChange={e=>find(e.target.value)}/></label></div>
   <div className="pixel-list">
    <div className="pixel-row"><strong>Evento</strong><span>Navegador</span><span>Servidor</span><span>Sesiones</span></div>
    {rows.map(([name,label,key])=><div className="pixel-row" key={name}>

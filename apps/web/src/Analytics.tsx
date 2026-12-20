@@ -1,3 +1,5 @@
+import BrandSelect from './BrandSelect';
+import {RefreshCw,CalendarDays,Ticket,ChartNoAxesCombined} from 'lucide-react';
 import EventReport from './EventReport';
 import {useEffect,useState} from 'react';
 
@@ -61,17 +63,22 @@ export default function Analytics({token,raffles,events}:{events?:boolean;token:
   return <section className="conversion" aria-label="Analítica de compras">
     <div className="eyebrow">VNOVA / ANALÍTICA</div>
     <h2>{events?'Eventos de Meta':'Recorrido de compra'}</h2>
-    <div className="periods">{[1,7,14,28].map(n=><button key={n} type="button" aria-pressed={from===day(n-1)&&to===day()} onClick={()=>{start(day(n-1));end(day())}}>{n===1?'Hoy':n+' días'}</button>)}
-      <button type="button" aria-pressed={from===day(1)&&to===day(1)} onClick={()=>{start(day(1));end(day(1))}}>Ayer</button>
-      <button type="button" onClick={()=>update(n=>n+1)}>Actualizar</button>
+    <div className="report-tools">
+      <div className="periods">{[1,0,7,14,28].map(n=>{
+        const first=day(n===0?1:n-1),last=day(n===0?1:0);
+        return <button key={n} type="button" aria-pressed={from===first&&to===last} onClick={()=>{start(first);end(last)}}>{n===0?'Ayer':n===1?'Hoy':n+' días'}</button>
+      })}
+        <button type="button" onClick={()=>update(n=>n+1)}><RefreshCw size={15}/> Actualizar</button>
+      </div>
+      <div className="conversion-filters">
+        {!events && <div className="raffle-filter"><span><Ticket size={15}/> Rifa</span>
+          <BrandSelect label="Rifa" value={id} onChange={choose} options={[{value:'',label:'Todas las rifas'},...raffles.filter(r=>!r.isTest).map(r=>({value:r.id,label:r.title}))]}/>
+        </div>}
+        <label><span><CalendarDays size={15}/> Desde</span><input type="date" value={from} max={to||day()} onChange={e=>start(e.target.value)}/></label>
+        <label><span><CalendarDays size={15}/> Hasta</span><input type="date" value={to} min={from} max={day()} onChange={e=>end(e.target.value)}/></label>
+      </div>
     </div>
-    <div className="conversion-filters">
-      {!events && <label>Rifa<select value={id} onChange={e=>choose(e.target.value)}><option value="">Todas las rifas</option>
-        {raffles.filter(r=>!r.isTest).map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
-      <label>Desde<input type="date" value={from} onChange={e=>start(e.target.value)}/></label>
-      <label>Hasta<input type="date" value={to} onChange={e=>end(e.target.value)}/></label>
-    </div>
-    <p role="status">{error || (!data?'Cargando informe…':'Fechas de Costa Rica · Solo rifas reales')}</p>
+    <p role="status"> {error || (!data?'Cargando informe…':'Fechas de Costa Rica · Solo rifas reales')}</p>
     {events && <EventReport token={token} from={from} to={to} refresh={refresh} all={all}/> }
     {!events && data && all && <>
       <div className="conversion-stats">
@@ -90,7 +97,7 @@ export default function Analytics({token,raffles,events}:{events?:boolean;token:
       </div>}
       <div className="metric-panel"><h3>Sesiones por etapa</h3>
       <p>Visitantes estimados por navegador durante 30 días. Una sesión por pestaña. Cada etapa cuenta una vez, incluso si se reintenta. Los porcentajes usan las sesiones con el sitio abierto.</p>
-      {!all.eligible?<p>Sin sesiones con el sitio abierto en este período.</p>:stages.map(([k,label])=><div className="stage" key={k}>
+      {!all.eligible?<div className="report-empty"><ChartNoAxesCombined size={23}/>Todavía no hay sesiones con el sitio abierto en estas fechas.</div>:stages.map(([k,label])=><div className="stage" key={k}>
         <span>{label}</span><strong>{all[k]}</strong><span>{pct(all[k],all.eligible)}</span>
         <div><i style={{width:100*all[k]/all.eligible+'%'}}/></div>
       </div>)}
@@ -100,7 +107,7 @@ export default function Analytics({token,raffles,events}:{events?:boolean;token:
         <div><h3>Pedidos SINPE</h3><OrderMix orders={data.orders}/>{Object.entries(states).map(([k,label])=><p key={k}>{label}<b>{data.orders.find(o=>o.status===k)?._count||0}</b></p>)}</div>
       </div>
       <p>Sesiones según su primera visita registrada en el período seleccionado. Una sesión puede tener varios pedidos o reintentos. Los pedidos se cuentan por fecha de creación y estado actual, incluso sin seguimiento. Los abiertos todavía pueden convertirse.</p>
-      {(['device','source'] as const).map(key=><div key={key}>
+      {!!all.visits && (['device','source'] as const).map(key=><div key={key}>
         <h3>{key==='device'?'Dispositivo por ancho de pantalla':'Campaña o fuente de entrada'}</h3>
         <p>Sesiones con pago / sitio abierto / total</p>
         {data.segments.filter(row=>row[key]).map(row=><div className="stage" key={row[key]}><span>{row[key]}</span><strong>{row.paid} / {row.eligible} / {row.visits}</strong><span>{pct(row.paid,row.eligible)}</span></div>)}
