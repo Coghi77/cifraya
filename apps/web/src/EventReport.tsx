@@ -43,7 +43,7 @@ export default function EventReport({token,from,to,refresh,all}:{
    range:'Elegí hasta 28 días para consultar Meta.',
    unauthorized:'Volvé a iniciar sesión.',
    missing:'Falta configurar el acceso de lectura de Meta en el servidor.',
-   permission:'Meta rechazó la lectura. Revisá los permisos del token para este píxel.',
+   permission:'Meta rechazó la consulta de estadísticas. Las columnas sin acceso muestran un guion. Podés consultar las sesiones internas y abrir el Administrador de eventos.',
    unavailable:'No se pudo consultar Meta. Probá actualizar en unos minutos.'
  };
  return <>
@@ -54,6 +54,7 @@ export default function EventReport({token,from,to,refresh,all}:{
    <div>Sesiones con pago<strong>{fmt(all?.paid)}</strong></div>
   </div>
   <p role="status">{!data?'Consultando Meta…':error?messages[error]||messages.unavailable:'Píxel '+data.pixel+' · Todos los dominios'}</p>
+  {error && data?.pixel && <a href={'https://eventsmanager.facebook.com/events_manager2/list/dataset/'+data.pixel+'/overview'} target="_blank" rel="noreferrer">Abrir el Administrador de eventos de Meta ↗</a>}
   <p>Una acción puede llegar por ambos canales. No sumés las columnas. El guion indica que falta el dato.</p>
   <div className="conversion-filters"><label>Buscar evento<input type="search" placeholder="Ej. Compra o Purchase" value={search} onChange={e=>find(e.target.value)}/></label></div>
   <div className="pixel-list">

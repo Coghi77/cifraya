@@ -51,33 +51,5 @@ export async function metaReport(from:Date,to:Date){
   const pixel=process.env.META_PIXEL_ID || '1616494973611926';
   if(!token || !/^\d+$/.test(pixel)) return {error:'missing'};
   const [web,server]=await Promise.all([pixelStats(from,to,'WEB_ONLY',token,pixel),pixelStats(from,to,'SERVER_ONLY',token,pixel)]);
-  if(web.error==='permission' && server.error==='permission'){
-    // Distinguish missing scopes from missing asset assignments without logging credentials.
-    const inspect=async(path:string)=>{
-      try{
-        const response=await fetch('https://graph.facebook.com/v25.0/'+path,{
-          headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(4500)
-        });
-        const json=await response.json();
-        if(!response.ok) return Number(json.error?.code)||response.status;
-        if(path==='me/permissions') return Array.isArray(json.data) && json.data.some((s:{permission:string;status:string})=>s.permission==='ads_read'&&s.status==='granted');
-        return json.id===pixel;
-      }catch{return null}
-    };
-    const [readScope,pixelVisible]=await Promise.all([inspect('me/permissions'),inspect(pixel+'?fields=id')]);
-    // Check the basic stats edge separately from the per-channel filters.
-    let statsStatus='unavailable';
-    if(pixelVisible===true && readScope===true){
-      try{
-        const check=await fetch('https://graph.facebook.com/v25.0/'+pixel+'/stats?aggregation=event&limit=1',{
-          headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(4500)
-        });
-        const body=await check.json();
-        const allowed=new Set('permission permissions missing requires required user app account ad ads advertising advertiser admin access pixel pixels stats statistics read manage view business management must have for to the or on is not a this an you has does do data owned by with of be granted token insights role owner client asset dataset standard advanced marketing api only can request invalid parameter application developer system allowed'.split(' '));
-        statsStatus=check.ok?'available':String(body?.error?.message).toLowerCase().split(/[^a-z_]+/).filter(w=>allowed.has(w)).slice(0,40).join(' ');
-      }catch{ /* A failed diagnostic should not fail the report. */ }
-    }
-    return {web,server,pixel,access:{readScope,pixelVisible,statsStatus,dedicated:Boolean(process.env.META_STATS_ACCESS_TOKEN)}};
-  }
   return {web,server,pixel};
 }
