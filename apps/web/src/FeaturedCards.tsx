@@ -18,8 +18,8 @@ export default function FeaturedCards({previewToken}:{previewToken?:string}){
  const [pageVisible,setPageVisible]=useState(!document.hidden);
  useEffect(()=>{const media=matchMedia('(prefers-reduced-motion: reduce)');const update=()=>setReduced(media.matches);update();media.addEventListener('change',update);const visibility=()=>setPageVisible(!document.hidden);document.addEventListener('visibilitychange',visibility);return()=>{media.removeEventListener('change',update);document.removeEventListener('visibilitychange',visibility);};},[]);
  useEffect(()=>{if(!section.current)return;const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting),{threshold:.15});observer.observe(section.current);return()=>observer.disconnect();},[picks.length]);
- const running=!touching&&!reduced&&!open&&visible&&pageVisible&&picks.length>1;
- useEffect(()=>{if(!running)return;const timer=window.setTimeout(()=>setActive(current=>(current+1)%picks.length),3000);return()=>clearTimeout(timer);},[running,active,picks.length]);
+ const running=!touching&&!open&&visible&&pageVisible&&picks.length>1;
+ useEffect(()=>{if(!running)return;const timer=window.setTimeout(()=>setActive(current=>(current+1)%picks.length),reduced?5000:3000);return()=>clearTimeout(timer);},[running,active,picks.length,reduced]);
  const card=picks[active] || picks[0];
  if(!card)return null;
  const move=(step:number)=>setActive(current=>(current+step+picks.length)%picks.length);
