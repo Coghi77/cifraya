@@ -122,3 +122,12 @@
  .conversion-filters input[type=date]{padding:3px;font-size:14px}
 }
 @media(max-width:390px){.conversion-filters:has(label:nth-child(2):last-child){grid-template-columns:1fr}}
+
+#root .conversion .trend-plot button{display:flex;align-items:flex-end;padding:0;border:0;background:transparent;box-shadow:none;min-width:0;height:100%}
+#root .conversion .trend-plot button[aria-pressed=true]{background:#ffffff0e;outline:1px dashed #9986b6}
+#root .conversion .trend-plot button:focus-visible{outline:2px solid white}
+#root .conversion .periods button[aria-pressed=true]{background:#c8afff;color:#170f27}
+@media(max-width:650px){
+ #root .conversion .periods button{padding:5px 2px;font:600 13px system-ui}
+}
+@media(max-width:350px){#root .conversion .periods button{flex-basis:40%}}
