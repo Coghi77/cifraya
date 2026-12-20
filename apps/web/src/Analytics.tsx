@@ -1,3 +1,4 @@
+import EventReport from './EventReport';
 import {useEffect,useState} from 'react';
 
 type Segment = {device:string|null; source:string|null} & Record<string,number>;
@@ -24,7 +25,7 @@ const states:Record<string,string>={CONFIRMED:'Confirmados',ACTIVE:'Por pagar',P
 const day=(ago=0)=>new Date(Date.now()-21600000-ago*86400000).toISOString().slice(0,10);
 const pct=(n:number,d:number)=>d?(100*n/d).toLocaleString('es-CR',{maximumFractionDigits:1})+' %':'—';
 
-export default function Analytics({token,raffles}:{token:string;raffles:{id:string;title:string;isTest?:boolean}[]}){
+export default function Analytics({token,raffles,events}:{events?:boolean;token:string;raffles:{id:string;title:string;isTest?:boolean}[]}){
   const [id,choose]=useState('');
   const [from,start]=useState(day(27));
   const [to,end]=useState(day());
@@ -47,18 +48,19 @@ export default function Analytics({token,raffles}:{token:string;raffles:{id:stri
   const sale=data?.orders.find(o=>o.status==='CONFIRMED');
   return <section className="conversion" aria-label="Analítica de compras">
     <div className="eyebrow">VNOVA / ANALÍTICA</div>
-    <h2>Recorrido de compra</h2>
+    <h2>{events?'Eventos de Meta':'Recorrido de compra'}</h2>
     <div className="periods">{[1,7,28].map(n=><button key={n} type="button" aria-pressed={from===day(n-1)&&to===day()} onClick={()=>{start(day(n-1));end(day())}}>{n===1?'Hoy':n+' días'}</button>)}
       <button type="button" onClick={()=>update(n=>n+1)}>Actualizar</button>
     </div>
     <div className="conversion-filters">
-      <label>Rifa<select value={id} onChange={e=>choose(e.target.value)}><option value="">Todas las rifas</option>
-        {raffles.filter(r=>!r.isTest).map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
+      {!events && <label>Rifa<select value={id} onChange={e=>choose(e.target.value)}><option value="">Todas las rifas</option>
+        {raffles.filter(r=>!r.isTest).map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
       <label>Desde<input type="date" value={from} onChange={e=>start(e.target.value)}/></label>
       <label>Hasta<input type="date" value={to} onChange={e=>end(e.target.value)}/></label>
     </div>
     <p role="status">{error || (!data?'Cargando informe…':'Fechas de Costa Rica · Solo rifas reales')}</p>
-    {data && all && <>
+    {events && <EventReport token={token} from={from} to={to} refresh={refresh} all={all}/> }
+    {!events && data && all && <>
       <div className="conversion-stats">
         <div>Visitantes únicos<strong>{all.visitors} </strong><small>{all.visits} sesiones</small></div>
         <div>Conversión<strong>{pct(all.paid,all.visits)}</strong></div>

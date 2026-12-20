@@ -85,7 +85,7 @@ type FunnelStep = 'PackageSelected' | 'NumberSelectionStarted' | 'NumbersSelecte
 const funnelSeen = new Set<string>();
 export function trackRaffleStep(step: FunnelStep, raffle: { slug: string; isTest?: boolean }, quantity: number, mode: 'random' | 'manual') {
   if (!tracked() || raffle.isTest) return;
-  if (!['NumberSelectionStarted','ReservationCreated','ProofUploaded'].includes(step)) measure(raffle,step);
+  if (!['ReservationCreated','ProofUploaded'].includes(step)) measure(raffle,step);
   if (!started) return;
   const key = `vn-funnel-${raffle.slug}-${step}`;
   if (funnelSeen.has(key)) return;

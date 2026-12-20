@@ -7,7 +7,7 @@ export const context = z.object({
   source:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 }).strict();
 export const visit = context.extend({
-  campaignId:z.string().max(80), step:z.enum(['Landing','ViewContent','PackageSelected','NumbersSelected',
+  campaignId:z.string().max(80), step:z.enum(['Landing','NumberSelectionStarted','ViewContent','PackageSelected','NumbersSelected',
     'CheckoutOpened','HoldExpired','ReservationSubmitted','ReservationFailed','ProofSelected',
     'ProofUploadFailed','NumberSelectionFailed','CheckoutClosed','FormStarted'])
 }).refine(v=>Boolean(v.campaignId) === (v.step!=='Landing'));
@@ -32,6 +32,7 @@ export async function report(db:PrismaClient,input:z.infer<typeof filters>){
     db.$queryRaw`
       WITH sessions AS (
         SELECT MIN(v.visitor) visitor,v.session,v.device,v.source,
+          bool_or('NumberSelectionStarted'=ANY(v.steps)) selecting,
           bool_or('ViewContent'=ANY(v.steps)) viewed,
           bool_or('PackageSelected'=ANY(v.steps)) package,
           bool_or('NumbersSelected'=ANY(v.steps)) assigned,
@@ -53,7 +54,7 @@ export async function report(db:PrismaClient,input:z.infer<typeof filters>){
         GROUP BY v.session,v.device,v.source
       )
       SELECT device,source,count(DISTINCT visitor)::int visitors,count(*)::int visits,
-      count(*) FILTER(WHERE viewed)::int viewed,count(*) FILTER(WHERE package)::int package,
+      count(*) FILTER(WHERE selecting)::int selecting,count(*) FILTER(WHERE viewed)::int viewed,count(*) FILTER(WHERE package)::int package,
       count(*) FILTER(WHERE assigned)::int assigned,count(*) FILTER(WHERE checkout)::int checkout,
       count(*) FILTER(WHERE started)::int started,count(*) FILTER(WHERE submitted)::int submitted,count(*) FILTER(WHERE reserved)::int reserved,
       count(*) FILTER(WHERE selectedproof)::int selectedproof,count(*) FILTER(WHERE proof)::int proof,count(*) FILTER(WHERE paid)::int paid,

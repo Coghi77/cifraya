@@ -60,3 +60,17 @@
 .preview-strip{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 24px;padding:8px 14px;color:#ffdfa5;background:#301f42;border-bottom:1px solid #806497;text-align:center;font-weight:700;font-size:14px}
 .preview-strip button{background:#623989;border:1px solid #b294da;border-radius:5px;color:white;padding:10px 14px;min-height:44px;cursor:pointer}
 .preview-status{color:#fff;text-align:center;padding:24px}
+
+.pixel-list{margin-top:18px;font-variant-numeric:tabular-nums}
+.pixel-row{display:grid;grid-template-columns:2fr repeat(3,1fr);align-items:center;gap:10px;padding:14px 4px;border-bottom:1px solid #59406b;overflow-wrap:anywhere}
+.pixel-row:first-child{color:#e2bbff}
+.pixel-row span{text-align:right}
+.pixel-row small{display:block;color:#ceb4de}
+.pixel-row span:last-child{color:#ffcf87}
+@media(max-width:650px){
+ .pixel-row{grid-template-columns:repeat(3,1fr);gap:8px}
+ .pixel-row:first-child{display:none}
+ .pixel-row>div{grid-column:1/-1}
+ .pixel-row span{text-align:left}
+ .pixel-row span:before{content:attr(data-label);display:block;color:#cfbedc;font-size:.78rem}
+}

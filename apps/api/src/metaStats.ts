@@ -1,0 +1,47 @@
+import {z} from 'zod';
+
+const result=z.object({
+  data:z.array(z.object({
+    start_time:z.string(),
+    data:z.array(z.object({event:z.string().optional(),value:z.string().optional(),count:z.number().int().nonnegative()}))
+  })),
+  paging:z.object({next:z.string().optional(),cursors:z.object({after:z.string().optional()}).optional()}).optional()
+});
+export async function pixelStats(from:Date,to:Date,source:'WEB_ONLY'|'SERVER_ONLY',token:string,pixel:string){
+  const url=new URL('https://graph.facebook.com/v25.0/'+pixel+'/stats');
+  url.search=new URLSearchParams({aggregation:'event',event_source:source,
+    start_time:String(Math.floor(+from/1000)),end_time:String(Math.floor(+to/1000)),limit:'1000'}).toString();
+  const events=new Map<string,number>();
+  const signal=AbortSignal.timeout(12000);
+  try{
+    for(let page=0;page<20;page++){
+      const response=await fetch(url,{headers:{Authorization:'Bearer '+token},signal,redirect:'error'});
+      const json=await response.json();
+      if(!response.ok) return {error:[10,190,200,294].includes(json?.error?.code)?'permission':'unavailable'};
+      const {data,paging}=result.parse(json);
+      for(const hour of data){
+        const time=Date.parse(hour.start_time);
+        if(!Number.isFinite(time)) throw Error();
+        if(time<+from || time>=+to) continue;
+        for(const item of hour.data){
+          const name=item.event || item.value;
+          if(!name) throw Error();
+          events.set(name,(events.get(name)??0)+item.count);
+        }
+      }
+      if(!paging?.next) return {counts:Object.fromEntries(events)};
+      const cursor=paging.cursors?.after;
+      if(!cursor || cursor===url.searchParams.get('after')) break;
+      url.searchParams.set('after',cursor);
+    }
+  }catch{ /* Never return Graph payloads, credentials or partial totals. */ }
+  return {error:'unavailable'};
+}
+
+export async function metaReport(from:Date,to:Date){
+  const token=process.env.META_STATS_ACCESS_TOKEN || process.env.META_CAPI_ACCESS_TOKEN;
+  const pixel=process.env.META_PIXEL_ID || '1616494973611926';
+  if(!token || !/^\d+$/.test(pixel)) return {error:'missing'};
+  const [web,server]=await Promise.all([pixelStats(from,to,'WEB_ONLY',token,pixel),pixelStats(from,to,'SERVER_ONLY',token,pixel)]);
+  return {web,server,pixel};
+}

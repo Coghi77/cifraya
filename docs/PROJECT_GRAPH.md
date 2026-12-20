@@ -237,3 +237,6 @@ Correo inicial unificado: RESERVED explica reserva, carga pendiente y revision c
 - Con Próximamente activo se bloquea el catálogo público y las nuevas compras. La consulta por token privado y los comprobantes de reservas existentes conservan sus reglas.
 
 - Meta no se inicia en /pedido con código privado. Las confirmaciones de esa ruta dependen de CAPI. En vistas públicas se excluyen pagos de prueba y confirmaciones sin fecha válida. La deduplicación por pedido usa memoria, almacenamiento local y el mismo event_id que el servidor.
+
+### Eventos de Meta
+El panel privado EventReport consulta /api/admin/meta-stats (metaStats.ts) con fechas de Costa Rica de hasta 28 días. Graph /stats usa META_STATS_ACCESS_TOKEN o, si falta, META_CAPI_ACCESS_TOKEN. Se requiere lectura del píxel. WEB_ONLY y SERVER_ONLY se muestran separados, sin inferir deduplicación. Las sesiones de /api/admin/analytics son otra medida. NumberSelectionStarted se registra desde esta versión.

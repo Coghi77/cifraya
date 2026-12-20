@@ -1,3 +1,4 @@
+import {metaReport} from './metaStats.js';
 import {context,visit,filters,record,report} from './analytics.js';
 import { purchaseDates, purchaseDateWhere } from './purchaseDates.js';
 import { validAdminCredential } from './adminCredential.js';
@@ -148,6 +149,15 @@ app.post('/api/visits',{bodyLimit:512},async(request,reply)=>{
   if(!data.success) return reply.code(400).send();
   await record(db,data.data);
   return reply.code(204).send();
+});
+app.get('/api/admin/meta-stats',async(request,reply)=>{
+  reply.header('Cache-Control','no-store');
+  if(!adminAuthorized(request.headers.authorization)) return reply.code(401).send({error:'unauthorized'});
+  const dates=purchaseDates.safeParse(request.query);
+  const range=dates.success && purchaseDateWhere(dates.data).createdAt;
+  if(!range || !range.gte || !range.lt || +range.lt - +range.gte > 28*86400000 || +range.gte>Date.now())
+    return reply.code(400).send({error:'range'});
+  return metaReport(range.gte,new Date(Math.min(+range.lt,Date.now())));
 });
 app.get('/api/admin/analytics',async(request,reply)=>{
   reply.header('Cache-Control','no-store');
