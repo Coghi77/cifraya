@@ -65,7 +65,19 @@ export async function metaReport(from:Date,to:Date){
       }catch{return null}
     };
     const [readScope,pixelVisible]=await Promise.all([inspect('me/permissions'),inspect(pixel+'?fields=id')]);
-    return {web,server,pixel,access:{readScope,pixelVisible,dedicated:Boolean(process.env.META_STATS_ACCESS_TOKEN)}};
+    // Check the basic stats edge separately from the per-channel filters.
+    let statsStatus='unavailable';
+    if(pixelVisible===true && readScope===true){
+      try{
+        const check=await fetch('https://graph.facebook.com/v25.0/'+pixel+'/stats?aggregation=event&limit=1',{
+          headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(4500)
+        });
+        const body=await check.json();
+        const allowed=new Set('permission permissions missing requires required user app account ad ads advertising advertiser admin access pixel pixels stats statistics read manage view business management must have for to the or on is not a this an you has does do data owned by with of be granted token insights role owner client asset dataset standard advanced marketing api only can request invalid parameter application developer system allowed'.split(' '));
+        statsStatus=check.ok?'available':String(body?.error?.message).toLowerCase().split(/[^a-z_]+/).filter(w=>allowed.has(w)).slice(0,40).join(' ');
+      }catch{ /* A failed diagnostic should not fail the report. */ }
+    }
+    return {web,server,pixel,access:{readScope,pixelVisible,statsStatus,dedicated:Boolean(process.env.META_STATS_ACCESS_TOKEN)}};
   }
   return {web,server,pixel};
 }
